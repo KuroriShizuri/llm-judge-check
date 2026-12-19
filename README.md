@@ -38,6 +38,15 @@ python3 judge.py nilai --repo ~/proyek --base main~3 --head main \
     --hakim "Muse Spark 1.3"
 ```
 
+Untuk menilai commit akar, yang tidak punya induk, pakai
+`--base kosong`; alat memakai pohon kosong git sebagai basisnya, jadi
+seluruh commit pertama terlihat sebagai tambahan. Mode `nilai` juga
+menyebut di terminal blok biner atau submodule yang isinya tidak
+terlihat hakim, dan memperingatkan diff yang sangat besar, supaya
+VERDICT di layar tidak kelihatan lebih bersih daripada kenyataannya.
+Alias `kosong` dan `pohon-kosong` menang atas ref yang kebetulan
+bernama sama; pakai SHA-nya bila repo-mu punya branch begitu.
+
 `--base` dan `--head` menerima SHA, tag, atau ref apa pun; alat
 menyelesaikannya ke SHA penuh dan mengunci verdict ke rentang itu,
 jadi verdict untuk rentang lain tidak bisa tertukar masuk. Bila base

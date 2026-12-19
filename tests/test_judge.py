@@ -527,6 +527,7 @@ class TesKesetiaanBukti(Dasar):
             self.assertEqual(r.returncode, kode, r.stdout + r.stderr)
             baris = json.loads((akar / "log.jsonl").read_text().splitlines()[-1])
             self.assertEqual(baris["blok_submodule_tak_ditampilkan"], [blok["id"]])
+            self.assertIn("isi submodule tidak ditampilkan", r.stdout)
             self.assertEqual(baris["blok_biner_ditahan"], [])
 
     def test_crlf_kutipan_dua_baris_tetap_cocok(self):
@@ -551,6 +552,83 @@ class TesKesetiaanBukti(Dasar):
             f"Putusan: TIDAK VALID.  \n{self.kepala.rstrip()} \n"
             f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    return total / len(xs)" \n')
         self.assertEqual((v, len(t), g), ("TIDAK VALID", 1, []))
+
+
+class TesUjiBrutal(Dasar):
+    """Reproducer uji brutal 19 Des 2026, jadi tes permanen."""
+
+    def tulis(self, nama, verdict, narasi="Diperiksa.\n", bom=False):
+        v = Path(self.tmp.name) / f"{nama}-v.txt"
+        n = Path(self.tmp.name) / f"{nama}-n.txt"
+        v.write_bytes((b"\xef\xbb\xbf" if bom else b"") + verdict.encode())
+        n.write_bytes((b"\xef\xbb\xbf" if bom else b"") + narasi.encode())
+        return v, n
+
+    def test_nomor_temuan_ribuan_digit_tidak_crash(self):
+        ev = self.ev_berisi("return total")
+        raksasa = "9" * 5000
+        v, n = self.tulis("digit",
+            f"Putusan: TIDAK VALID.\n{self.kepala}"
+            f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    return total / len(xs)"\n'
+            f'T{raksasa} — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    return total / len(xs)"\n',
+            "T1: pembagian nol.\n")
+        r = self.cli("nilai", "--repo", str(self.repo), "--base", self.base,
+                     "--head", self.head, "--verdict", str(v), "--narasi", str(n),
+                     "--hakim", "uji")
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(r.returncode, 1)  # pemblokir sah tetap menang
+        baris = (Path(self.tmp.name) / "judge-runs.jsonl").read_text().splitlines()
+        self.assertEqual(len(baris), 1)  # jejaknya tidak hilang lagi
+
+    def test_bom_utf8_tidak_menggugurkan_verdict(self):
+        v, n = self.tulis("bom",
+            f"Putusan: VALID.\n{self.kepala}Tidak ada temuan.\n", bom=True)
+        r = self.cli("nilai", "--repo", str(self.repo), "--base", self.base,
+                     "--head", self.head, "--verdict", str(v), "--narasi", str(n),
+                     "--hakim", "uji")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_nilai_menyebut_blok_biner_yang_ditahan(self):
+        v, n = self.tulis("biner",
+            f"Putusan: VALID.\n{self.kepala}Tidak ada temuan.\n")
+        r = self.cli("nilai", "--repo", str(self.repo), "--base", self.base,
+                     "--head", self.head, "--verdict", str(v), "--narasi", str(n),
+                     "--hakim", "uji")
+        self.assertIn("isi biner ditahan", r.stdout)
+        self.assertIn(self.ev_berisi("Binary files"), r.stdout)
+
+    def test_diff_sangat_besar_diperingatkan_di_nilai(self):
+        repo = Path(self.tmp.name) / "besar"; repo.mkdir()
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "a.py").write_text("x=1\n"); git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "awal"); base = git(repo, "rev-parse", "HEAD")
+        (repo / "a.py").write_text("\n".join(
+            f"nilai_{i} = {i}  # baris pengisi yang cukup panjang" for i in range(12000)) + "\n")
+        git(repo, "add", "-A"); git(repo, "commit", "-qm", "raksasa")
+        head = git(repo, "rev-parse", "HEAD")
+        v, n = self.tulis("besar",
+            f"Putusan: VALID.\nRentang: {base}..{head}\nTidak ada temuan.\n")
+        r = self.cli("nilai", "--repo", str(repo), "--base", base,
+                     "--head", head, "--verdict", str(v), "--narasi", str(n),
+                     "--hakim", "uji")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("hampir pasti tidak terbaca hakim utuh", r.stdout)
+
+    def test_commit_akar_via_pohon_kosong(self):
+        r = self.cli("paket", "--repo", str(self.repo),
+                     "--base", "kosong", "--head", self.base)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("def rata(xs):", r.stdout)
+        self.assertIn("awal", r.stdout)  # pesan commit akar ikut
+        self.assertNotIn("bukan leluhur", r.stderr)
+        kosong = judge.pohon_kosong(self.repo)
+        self.assertIn(f"Rentang: {kosong}..{self.base}", r.stdout)
+        v, n = self.tulis("akar",
+            f"Putusan: VALID.\nRentang: {kosong}..{self.base}\nTidak ada temuan.\n")
+        r = self.cli("nilai", "--repo", str(self.repo), "--base", "pohon-kosong",
+                     "--head", self.base, "--verdict", str(v), "--narasi", str(n),
+                     "--hakim", "uji")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

@@ -106,8 +106,11 @@ RE_GITLINK = re.compile(
 RE_PUTUSAN = re.compile(r"^Putusan: (VALID|TIDAK VALID)\.$")
 RE_RENTANG = re.compile(r"^Rentang: ([0-9a-f]{40}|[0-9a-f]{64})\.\.([0-9a-f]{40}|[0-9a-f]{64})$")
 RE_KUTIPAN = re.compile(r' kutipan: "((?:[^"\\]|\\["\\nt])*)"')
+# Digit nomor temuan dibatasi enam: hakim yang masuk loop pengulangan
+# bisa menulis T ribuan digit, dan int() atas itu menabrak batas
+# konversi Python. Barisnya harus jatuh ke galat gramatika biasa.
 RE_TEMUAN = re.compile(
-    r"^T(\d+) — \[([A-Za-z0-9-]+)\] \[(EV-\d+)\] "
+    r"^T(\d{1,6}) — \[([A-Za-z0-9-]+)\] \[(EV-\d+)\] "
     r"(Pemblokir|Dokumen|Minor)((?: kutipan: \"(?:[^\"\\]|\\[\"\\nt])*\")+)$"
 )
 
@@ -156,20 +159,35 @@ def teks_setia(mentah):
                        else c for c in teks)
 
 
+def pohon_kosong(repo):
+    """SHA pohon kosong git; base untuk menilai commit akar."""
+    return git(repo, "hash-object", "-t", "tree", "/dev/null"
+               ).decode("ascii", "replace").strip()
+
+
 def selesaikan_rentang(repo, base, head):
     if not Path(repo).is_dir():
         mati(f"repo tidak ada: {repo}")
-    sha = []
-    for rev in (base, head):
-        sha.append(git(repo, "rev-parse", "--verify", "--quiet",
-                       f"{rev}^{{commit}}").decode("ascii", "replace").strip()
-                   or mati(f"rev tidak dikenal: {rev}"))
+    if base in ("kosong", "pohon-kosong"):
+        # Commit akar tidak punya induk, jadi satu-satunya basis yang
+        # jujur adalah pohon kosong. SHA-nya tetap 40 heksadesimal,
+        # sehingga slot Rentang tidak berubah bentuknya.
+        sha = [pohon_kosong(repo)]
+    else:
+        sha = [git(repo, "rev-parse", "--verify", "--quiet",
+                   f"{base}^{{commit}}").decode("ascii", "replace").strip()
+               or mati(f"rev tidak dikenal: {base}")]
+    sha.append(git(repo, "rev-parse", "--verify", "--quiet",
+                   f"{head}^{{commit}}").decode("ascii", "replace").strip()
+               or mati(f"rev tidak dikenal: {head}"))
     if sha[0] == sha[1]:
         mati("base dan head menunjuk commit yang sama")
     return sha
 
 
 def leluhur(repo, base, head):
+    if base == pohon_kosong(repo):
+        return True  # pohon kosong mendahului commit apa pun
     return subprocess.run(["git", "-C", str(repo), "merge-base",
                            "--is-ancestor", base, head],
                           capture_output=True).returncode == 0
@@ -249,8 +267,11 @@ def ambil_diff(repo, base, head):
 
 
 def pesan_commit(repo, base, head):
+    # Pohon kosong bukan commit, jadi base..head tidak sah di git log;
+    # seluruh riwayat head adalah yang sedang dinilai.
+    rentang = head if base == pohon_kosong(repo) else f"{base}..{head}"
     log = teks_setia(git(repo, "log", "--reverse",
-                         "--format=commit %H%n%B%n---", f"{base}..{head}"))
+                         "--format=commit %H%n%B%n---", rentang))
     return log.strip() or "(tidak ada commit di base..head; head bukan keturunan base)"
 
 
@@ -586,7 +607,7 @@ def main(argv=None):
                           ("nilai", "verifikasi verdict+narasi hakim, turunkan, catat log")]:
         s = sub.add_parser(nama, help=bantuan)
         s.add_argument("--repo", default=".", help="path repo git (bawaan: direktori ini)")
-        s.add_argument("--base", required=True, help="rev basis (SHA, tag, atau ref)")
+        s.add_argument("--base", required=True, help="rev basis (SHA, tag, ref, atau kosong untuk commit akar)")
         s.add_argument("--head", required=True, help="rev kepala")
         s.add_argument("--log-tes", help="berkas log tes; disertakan sebagai blok EV terakhir")
         if nama == "paket":
@@ -634,8 +655,10 @@ def main(argv=None):
         return 0
 
     try:
-        teks_verdict = Path(a.verdict).read_text(encoding="utf-8")
-        teks_narasi = Path(a.narasi).read_text(encoding="utf-8")
+        # utf-8-sig membuang BOM yang editor Windows sisipkan; tanpa
+        # itu verdict yang sebenarnya sempurna jatuh UNCLEAR.
+        teks_verdict = Path(a.verdict).read_text(encoding="utf-8-sig")
+        teks_narasi = Path(a.narasi).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as e:
         mati(f"berkas hakim tidak terbaca sebagai UTF-8: {e}")
     verdict, putusan, temuan, galat = urai_verdict(
@@ -677,6 +700,19 @@ def main(argv=None):
 
     print(f"VERDICT: {verdict}  ({len(temuan)} temuan sah, {len(galat)} galat, "
           f"hakim {a.hakim}, rentang {base[:12]}..{head[:12]})")
+    # Isi tak terlihat harus disebut di terminal, bukan cuma di prompt
+    # dan log: operator yang hanya membaca VERDICT tidak boleh mengira
+    # hasilnya lebih bersih daripada kenyataannya.
+    for kunci, label in (("blok_biner_ditahan", "isi biner ditahan"),
+                         ("blok_submodule_tak_ditampilkan",
+                          "isi submodule tidak ditampilkan")):
+        if catatan[kunci]:
+            print(f"  peringatan: {label} di {', '.join(catatan[kunci])}; "
+                  "isi itu tidak terlihat hakim dan tidak ikut dinilai")
+    ukuran = sum(len(b["isi"]) for b in bukti if b["jenis"] == "diff")
+    if ukuran > 400_000:
+        print(f"  peringatan: bukti {ukuran} karakter; diff sebesar ini "
+              "hampir pasti tidak terbaca hakim utuh, pecah rentangnya")
     for t in temuan:
         print(f"  {t['id']} [{t['kriteria']}] [{t['bukti']}] {t['severity']}")
     for g in galat:
