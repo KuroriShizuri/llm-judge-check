@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+judge-runs.jsonl
+prompt.txt
+verdict.txt
+narasi.txt
