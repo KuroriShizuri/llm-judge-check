@@ -279,9 +279,21 @@ class TesCLI(Dasar):
         v, n = self.tulis_hakim("bagus semua kok\n")
         self.assertEqual(self.nilai(v, n).returncode, 3)
 
-    def test_valid_kode_0(self):
+    def test_valid_kode_0_hanya_bila_narasinya_tertampung_temuan_sah(self):
+        # Nihil selalu membawa narasi yang wajib tidak kosong, jadi
+        # ia keluar 6 (menunggu dibaca), bukan 0 senyap. Nol tinggal
+        # untuk VALID yang narasinya hanya penjelasan temuan sahnya.
         v, n = self.tulis_hakim(f"Putusan: VALID.\n{self.kepala}Tidak ada temuan.\n",
                                 "Diperiksa seluruhnya.\n")
+        r = self.nilai(v, n)
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("VERDICT: VALID", r.stdout)
+        self.assertIn("Diperiksa seluruhnya.", r.stdout)
+        ev = self.ev_berisi("return total")
+        v, n = self.tulis_hakim(
+            f"Putusan: VALID.\n{self.kepala}"
+            f'T1 — [K-DOC-02] [{ev}] Minor kutipan: "+    return total / len(xs)"\n',
+            "T1: kecil, dokumentasinya saja yang tertinggal.\n")
         self.assertEqual(self.nilai(v, n).returncode, 0)
 
     def test_kesalahan_io_kode_2_bukan_traceback(self):
@@ -337,7 +349,7 @@ class TesCLI(Dasar):
         self.assertEqual(r.returncode, 2)
         berkas = Path(self.tmp.name) / "judge-runs.jsonl"
         berkas.write_text('{"lama": 1}')  # tanpa newline akhir
-        self.assertEqual(self.nilai(v, n).returncode, 0)
+        self.assertEqual(self.nilai(v, n).returncode, 6)  # nihil: narasi menunggu
         baris = berkas.read_text().splitlines()
         self.assertEqual(len(baris), 2)
         self.assertEqual(json.loads(baris[0]), {"lama": 1})
@@ -517,10 +529,14 @@ class TesKesetiaanBukti(Dasar):
                  f'T1 — [K-TRACE-01] [{blok["id"]}] Pemblokir '
                  f'kutipan: "{judge.TANDA_SUBMODULE}"\n', 1),
                 ("nihil", f"Putusan: VALID.\nRentang: {s2}..{bump}\n"
-                 "Tidak ada temuan.\n", 0)):
+                 "Tidak ada temuan.\n", 6)):
             akar = Path(self.tmp.name) / nama; akar.mkdir()
             (akar / "v.txt").write_text(verdict)
-            (akar / "n.txt").write_text("T1: isi submodule tidak terlihat.\n")
+            # Narasi nihil tidak boleh berpenanda T1: penanda tanpa
+            # temuan di slot sekarang galat, bukan hiasan.
+            (akar / "n.txt").write_text(
+                "T1: isi submodule tidak terlihat.\n" if nama == "blokir"
+                else "Diperiksa; submodule hanya terlihat hashnya.\n")
             r = self.cli("nilai", "--repo", str(repo), "--base", s2, "--head", bump,
                          "--verdict", str(akar / "v.txt"), "--narasi", str(akar / "n.txt"),
                          "--hakim", "uji", "--log", str(akar / "log.jsonl"))
@@ -586,7 +602,10 @@ class TesUjiBrutal(Dasar):
         r = self.cli("nilai", "--repo", str(self.repo), "--base", self.base,
                      "--head", self.head, "--verdict", str(v), "--narasi", str(n),
                      "--hakim", "uji")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # 6, bukan 0: nihil membawa narasi yang menunggu dibaca.
+        # Yang diuji di sini BOM-nya, jadi verdictnya harus VALID.
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("VERDICT: VALID", r.stdout)
 
     def test_nilai_menyebut_blok_biner_yang_ditahan(self):
         v, n = self.tulis("biner",
@@ -611,7 +630,7 @@ class TesUjiBrutal(Dasar):
         r = self.cli("nilai", "--repo", str(repo), "--base", base,
                      "--head", head, "--verdict", str(v), "--narasi", str(n),
                      "--hakim", "uji")
-        self.assertEqual(r.returncode, 0)
+        self.assertEqual(r.returncode, 6)  # nihil, narasinya menunggu
         self.assertIn("hampir pasti tidak terbaca hakim utuh", r.stdout)
 
     def test_commit_akar_via_pohon_kosong(self):
@@ -628,7 +647,8 @@ class TesUjiBrutal(Dasar):
         r = self.cli("nilai", "--repo", str(self.repo), "--base", "pohon-kosong",
                      "--head", self.base, "--verdict", str(v), "--narasi", str(n),
                      "--hakim", "uji")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)  # nihil
+        self.assertIn("VERDICT: VALID", r.stdout)
 
 
 if __name__ == "__main__":

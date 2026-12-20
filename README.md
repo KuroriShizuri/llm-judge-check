@@ -26,8 +26,14 @@ kebenaran di mata manusia; n=42 kecil; tanaman satu perubahan di diff
 yang tesnya masih menggambarkan perilaku benar membuat recall-nya batas
 atas; dan hakim kedua belum terukur sama sekali.
 
-Mode gerbang lama (`nilai`) tetap ada dan tidak diubah perilakunya,
-tetapi baca hasil negatifnya sebelum memakainya sebagai gerbang. Tiga
+Mode gerbang lama (`nilai`) tetap ada, dengan prompt dan gramatika
+slot yang tidak diubah, tetapi baca hasil negatifnya sebelum
+memakainya sebagai gerbang. Satu perilaku di sekeliling slot itu
+memang berubah sesudah uji brutal 20 Desember 2026: narasi nihil dan
+narasi di luar temuan sah sekarang dicetak dan keluar dengan kode 6,
+dan penanda temuan di narasi tanpa temuan di slot menjadi galat.
+Kelas galat itu baru, jadi angka pengukuran lama dibuat tanpa dia,
+dan bagian "Angka terukur" menyebutkannya terang-terangan. Tiga
 percobaan pra-registrasi menunjukkan alat penuh seri dengan skrip
 fail-closed 30 baris untuk keputusan gerbang, karena label
 bersih-konstruksi bukan layak merge: commit nyata memuat cacat laten,
@@ -69,9 +75,27 @@ Severity tetap penilaian hakim dari awal sampai akhir. Alat mengurutkan
 buktinya, bukan benarnya, dan pada korpus pengukuran sembilan cacat atau
 risiko nyata justru datang sebagai Minor atau Dokumen, jadi jangan
 mengabaikan temuan di bawah pemblokir dan baca daftarnya utuh.
-Temuan ditolak tidak dicetak kutipan maupun paragraf narasi pertamanya, di terminal
+Temuan ditolak tidak dicetak kutipan maupun paragraf pertama segmen narasinya, di terminal
 maupun JSON; yang terlihat hanya id, kriteria dikenal atau tak-dikenal, severity, id blok bukti di JSON, dan jenis alasannya, sampai
-operator meminta `--tampilkan-ditolak`.
+operator meminta `--tampilkan-ditolak`. Narasi yang tetap dicetak
+disunting di level kelas, bukan daftar bentuk: alat mengambil token
+pengenal dari kutipan yang benar-benar tidak ada di paket, lalu
+mencocokkan tiap pengenal sebagai urutan huruf intinya dengan hiasan
+bebas di antaranya. Nama tanpa kurung, markdown di tengah nama,
+escape, tag HTML, spasi aneh, huruf besar, nama yang terpotong baris,
+dan snake_case dari CamelCase di kutipan semuanya tertangkap satu
+pola itu, di pembuka, ekor segmen ditolak, rujukan silang temuan sah,
+maupun JSON. Pengenal yang juga muncul di blok bukti tidak pernah
+disunting, dan kata kunci serta kata prosa yang lazim juga tidak,
+jadi `return`, `total`, `count`, dan nama fungsi yang memang ada di
+diff tetap terbaca. Yang terbukti dari suntingan ini sempit dan
+label keluarannya mengatakan persis itu: kutipan karangan dan
+pengenalnya tidak sampai ke operator, tetapi parafrasa tanpa
+pengenal tetap tercetak dengan sengaja — itu peringatan hakim, bukan
+bukti, dan menyembunyikannya lebih berbahaya — sementara salah eja
+dan huruf mirip dari alfabet lain bisa tetap terlihat. Kutipan nyata
+yang ditolak karena duplikat, atau yang berdampingan dengan satu
+kutipan karangan, juga tidak disunting.
 
 Hasil mekanisnya sengaja sempit: ADA-TEMUAN-TERVERIFIKASI hanya
 menyatakan ada Pemblokir tingkat teratas, TANPA-TEMUAN-TERVERIFIKASI
@@ -79,17 +103,44 @@ bukan pernyataan aman, dan UNCLEAR berarti galat bentuk membuat temuan
 mungkin hilang. Kode keluarnya 1 untuk Pemblokir terverifikasi, 4 bila
 daftarnya masih memuat Pemblokir berbukti kutipan yang belum
 terverifikasi, 5 bila daftarnya memuat temuan Minor atau Dokumen,
-3 untuk UNCLEAR, dan 0 hanya bila tidak ada temuan yang masuk daftar operator. Prioritasnya 1 mengalahkan 3, lalu 4, 5, 0; 2 untuk kesalahan pemakaian atau git.
-Narasi hakim di luar temuan dicetak dan tidak dinilai, dengan kutipan ditolak di dalamnya disunting; ekor segmen temuan ditolak dicetak di bawah labelnya sendiri karena alat tidak bisa membedakan catatan penutup dari lanjutan temuan karangan,
+3 untuk UNCLEAR, dan 6 bila slotnya tidak menahan apa pun tetapi
+keluarannya masih memuat narasi atau temuan ditolak yang menunggu
+dibaca. Prioritasnya 1 mengalahkan 3, lalu 4, 5, 6, 0; 2 untuk
+kesalahan pemakaian atau git. Kode 6 menutup tiga keadaan yang dulu
+keluar 0 di samping peringatan yang tercetak — nihil berperingatan
+narasi, semua temuan ditolak, dan temuan ditolak plus ekor
+peringatan — karena skrip pembungkus yang hanya membaca kode membaca
+ketiganya sebagai bersih. Kode daftar yang lebih kuat menang atas 6,
+sebab ia sudah menyuruh operator membaca keluaran yang sama.
+Konsekuensinya disebut apa adanya: narasi wajib tidak kosong dan
+mesin tidak bisa membedakan satu kalimat "diperiksa" dari satu
+kalimat peringatan, jadi triase yang sah dalam praktik tidak lagi
+menghasilkan 0. Kode yang sama juga dicatat sebagai `kode_keluar`
+dan `menunggu_dibaca` di JSON.
+Narasi hakim di luar temuan dicetak dan tidak dinilai — pembuka
+sebelum penanda pertama, segmen id yang tidak ada di slot, dan
+segmen berpenanda berulang, yang dulu bisa lenyap di dalam segmen
+ditolak; ekor segmen temuan ditolak dicetak di bawah labelnya sendiri karena alat tidak bisa membedakan catatan penutup dari lanjutan temuan karangan,
 karena peringatan yang barisnya tidak bisa dikutip hidup persis di
-sana; kutipan di dalam galat gramatika disunting seperti temuan
-ditolak. Kode itu jangan dipakai
-sebagai gerbang CI, dan nol bukan izin merge maupun tanda narasinya bersih, karena peringatan narasi tercetak untuk dibaca, bukan dinilai mesin. Baris di luar slot juga
+sana; isi galat gramatika tidak dicetak sama sekali secara bawaan.
+Karakter kontrol selain tab dan newline dibuang saat mencetak,
+termasuk ESC yang membersihkan layar, backspace yang menimpa teks,
+dan pengendali arah teks, karena narasi tempelan log bisa membawanya
+tanpa niat jahat. JSON tidak disentuh sanitasi itu: `json.dumps`
+meng-escape kontrolnya, jadi berkasnya tetap sah dan kutipan di
+dalamnya tetap setia pada diff. Kode itu jangan dipakai
+sebagai gerbang CI, dan tidak ada kode di sini yang berarti aman
+atau izin merge, karena peringatan narasi tercetak untuk dibaca,
+bukan dinilai mesin. Baris di luar slot juga
 galat kecuali seluruh barisnya jinak menurut daftar tertutup, jadi
 nihil di slot plus peringatan sebagai judul atau prosa tidak keluar
 sebagai daftar bersih; sebagian penutup sopan yang lazim tetap lolos, dan sisanya jatuh galat yang aman. Isi biner dan submodule yang tidak
 ditampilkan hakim disebut di terminal dan dicatat di JSON, supaya daftar
 yang pendek tidak kelihatan lebih bersih daripada paketnya.
+Penyuntingan pengenal dan kode 6 ditambahkan sesudah percobaan
+triase di atas; keduanya mengubah apa yang dilihat operator dan
+kode yang dibaca skrip pembungkus, bukan tingkat atau daftar
+temuannya, jadi tidak ada angka triase baru yang diklaim karenanya.
 
 ## Mode nilai: gerbang lama, dengan hasil negatifnya
 
@@ -98,10 +149,17 @@ slot tertutup, dan mencatatnya. Pengukuran awalnya ada di "Angka
 terukur" di bawah, dan tiga percobaan sesudahnya
 (`laporan/LAPORAN-NEGATIF.md`) menunjukkan ia tidak mengalahkan skrip
 fail-closed 30 baris untuk keputusan itu, walau verifikasi kutipannya
-tetap membeli kejujuran bukti yang tidak dimiliki skrip itu. Ia
-dipertahankan apa adanya, prompt dan parser ketatnya termasuk, karena
-angka lamanya milik teks itu; untuk kerja harian, triase di atas yang
-disarankan.
+tetap membeli kejujuran bukti yang tidak dimiliki skrip itu. Prompt
+dan gramatika slot ketatnya dipertahankan apa adanya, karena angka
+lamanya milik teks itu. Yang ditambahkan sesudah uji brutal
+20 Desember 2026 hanya di sekeliling slot: narasi nihil dan narasi
+di luar temuan sah dicetak, penanda `T<n>` di narasi tanpa temuan
+terbaca di slot menjadi galat seperti di triase, dan keadaan yang
+menunggu dibaca mendapat kode 6. Sebelum itu, nihil di slot plus
+"Sebenarnya data pengguna hilang, jangan merge!" di narasi keluar
+VALID kode 0 dan peringatannya tidak pernah terlihat kecuali
+operator membuka berkasnya sendiri. Untuk kerja harian, triase di
+atas yang disarankan.
 
 Klaim awalnya operator-tested dan bersyarat, memang sengaja sempit:
 untuk satu operator dengan hakim LLM yang ceroboh tapi tidak bermusuhan,
@@ -154,15 +212,33 @@ alat ini adalah mengikatnya lewat slot wajib baru di berkas verdict:
 verdict nihil tetap lolos tanpa log tes, keterlacakannya saja yang
 dijaga.
 
-Kode keluar mode `nilai`: `0` VALID, `1` TIDAK VALID, `3` UNCLEAR,
-`2` kesalahan pemakaian atau git. UNCLEAR berarti alat menolak
-memutuskan, biasanya karena format hakim meleset atau kutipannya
-tidak terbukti; alasan persisnya dicetak dan dicatat.
+Kode keluar mode `nilai`: `1` TIDAK VALID, `3` UNCLEAR, `6` VALID
+yang narasinya menunggu dibaca, `0` VALID yang narasinya hanya
+penjelasan temuan sahnya, `2` kesalahan pemakaian atau git. Kode 6
+punya arti yang sama di kedua mode, dan di nilai ia mencakup seluruh
+narasi nihil, pembuka sebelum penanda pertama, segmen id yang tidak
+sah atau berpenanda berulang, dan ekor terpisah sesudah paragraf
+pertama temuan sah; semuanya dicetak di bawah labelnya sendiri,
+dengan karakter kontrol dibuang seperti di triase. Nihil yang jinak
+juga keluar 6, karena mesin tidak menilai prosa dan mengaku bisa
+membedakan "diperiksa semuanya" dari peringatan adalah persis lubang
+yang ditutup di sini. Paragraf pertama temuan sah tidak dihitung,
+sebab itu penjelasan yang memang diminta prompt; severity yang
+salah nilai di dalam paragraf itu tetap batas desain di bawah, bukan
+sesuatu yang bisa dibuktikan mesin dari strukturnya. UNCLEAR berarti
+alat menolak memutuskan, biasanya karena format hakim meleset atau
+kutipannya tidak terbukti, dan sekarang juga karena narasi berpenanda
+temuan yang tidak ada di slot; alasan persisnya dicetak dan dicatat,
+beserta `kode_keluar` dan `menunggu_dibaca` di baris lognya.
 
 Kalau operator tetap mau menerima perubahan yang diblokir, jalankan
 ulang dengan `--override "alasannya"`. Override tidak mencuci
 verdict: baris lognya tetap memuat verdict asli, temuannya, dan alasan
-operator, hanya kode keluarnya yang menjadi 0. Hati-hati, override
+operator, hanya kode keluarnya yang menjadi 0. Narasi yang menunggu
+dibaca tetap dicetak sebelum baris override, jadi override adalah
+satu-satunya nol di samping peringatan tercetak, dan itu keputusan
+operator yang tercatat, bukan keluaran yang kelihatan bersih.
+Hati-hati, override
 menerima hasil apa pun, termasuk UNCLEAR — ia juga bisa menelan
 verdict yang formatnya rusak, bukan cuma blokir yang bersih.
 
@@ -231,9 +307,12 @@ Keluaran hakim dua berkas. Berkas verdict hanya berisi slot: putusan,
 rentang, lalu temuan berbentuk
 `T1 — [K-CODE-01] [EV-01] Pemblokir kutipan: "..."` atau pernyataan
 nihil. Teks bebas tidak punya tempat di sana. Berkas narasi berisi
-penjelasan per id temuan; alat memeriksa idnya muncul, tetapi tidak
-pernah menilai prosanya, jadi narasi tidak bisa menaikkan atau
-menurunkan hasil.
+penjelasan per id temuan; alat memeriksa idnya muncul dan tidak ada
+penanda id tanpa temuan di slot, tetapi tidak pernah menilai
+prosanya. Jadi isi narasi tidak bisa menaikkan hasil, dan yang bisa
+menurunkannya ke UNCLEAR hanya strukturnya yang rusak, bukan
+penilaiannya; peringatan di dalam narasi sampai ke operator sebagai
+teks yang harus ia baca sendiri, dengan kode 6 sebagai penandanya.
 
 Setiap kutipan diverifikasi terhadap blok hunk yang dirujuk temuan
 itu: verbatim, sekurang-kurangnya 8 karakter bukan-spasi, dan muncul
@@ -315,7 +394,18 @@ submodule ditambahkan sesudah pengukuran ini, dan tidak ada paket
 pengukuran yang memuat gitlink, jadi prompt sekarang beberapa kalimat
 lebih panjang daripada prompt yang diukur. Perubahannya satu
 pengungkapan, bukan kontrak baru, tapi angka di atas tetap milik
-prompt sebelum kalimat itu.
+prompt sebelum kalimat itu. Catatan urutan kedua lebih penting:
+galat penanda narasi tanpa temuan di slot, pencetakan narasi, dan
+kode 6 semuanya ditambahkan sesudah pengukuran ini, jadi angka di
+atas dibuat tanpa kelas galat baru itu. Prompt kedua mode dan
+gramatika slotnya tidak berubah — paritasnya diperiksa mekanis
+terhadap revisi sebelum perubahan dan dua tes hash prompt
+menguncinya — sehingga kepatuhan format dan recall tanaman tidak
+otomatis gugur. Tetapi keluaran yang dulu VALID bisa sekarang
+menjadi UNCLEAR bila narasinya berpenanda temuan yatim, dan VALID
+nihil tidak lagi keluar 0. Seberapa sering hakim nyata menghasilkan
+penanda yatim belum terukur, jadi tidak ada angka baru yang diklaim
+di sini.
 
 ## Model ancaman dan batas
 
