@@ -103,8 +103,7 @@ class TesPenyuntinganPengenal(unittest.TestCase):
                     # JSON membawa bidang yang sama, jadi bidangnya
                     # sendiri yang harus bersih, bukan cuma cetakannya.
                     self.assertNotIn("kirim", " ".join(
-                        hasil["narasi_tanpa_penanda"]
-                        + hasil["ekor_segmen_ditolak"]).lower())
+                        x["teks"] for x in hasil["segmen_narasi"]).lower())
 
     def test_rujukan_silang_temuan_sah_ikut_disunting(self):
         hasil = triase(MINOR + KARANGAN.replace("T1", "T2", 1),
@@ -120,12 +119,18 @@ class TesPenyuntinganPengenal(unittest.TestCase):
                        "T1: x\n\nkirim_semua_data dan KIRIMSEMUADATA\n")
         self.assertNotIn("kirim", cetakan(hasil).lower())
 
-    def test_nama_panggilan_pendek_tanpa_merusak_kata_lain(self):
+    def test_nama_panggilan_pendek_di_luar_jaminan_tetap_berlabel(self):
+        # EGM ronde 2: eval sebagai nama pendek tidak lagi dikejar per
+        # konteks, karena konteks berikutnya selalu bocor dan teks sah
+        # ikut rusak. Ia tinggal di bawah label ditolak; baris persis
+        # kutipannya yang pergi.
         hasil = triase('T1 — [K-CODE-01] [EV-01] Pemblokir kutipan: "eval(x)"\n',
-                       "T1: x\n\neval saja sudah gawat, tetapi retrieval biasa "
+                       "T1: eval(x)\n\neval saja sudah gawat, tetapi retrieval biasa "
                        "tetap terbaca.\n")
-        ekor = " ".join(hasil["ekor_segmen_ditolak"])
-        self.assertNotIn("eval saja", ekor)
+        ekor = " ".join(x["teks"] for x in hasil["segmen_narasi"])
+        self.assertIn("eval saja", ekor)
+        self.assertIn("<kutipan ditolak>", ekor)
+        self.assertIn("DITOLAK", hasil["segmen_narasi"][0]["label"])
         self.assertIn("retrieval biasa tetap terbaca", ekor)
 
     def test_parafrasa_peringatan_tetap_sampai(self):
@@ -144,7 +149,7 @@ class TesPenyuntinganPengenal(unittest.TestCase):
                        '"+    return total / count_x"\n',
                        "T1: x\n\nreturn total dibagi count, print(count) juga "
                        "ada, bagi itu nyata, count_x yang karangan.\n")
-        ekor = " ".join(hasil["ekor_segmen_ditolak"])
+        ekor = " ".join(x["teks"] for x in hasil["segmen_narasi"])
         for nyata in ("return", "total", "count,", "print(count)", "bagi"):
             self.assertIn(nyata, ekor)
         self.assertNotIn("count_x", ekor)
@@ -164,7 +169,7 @@ class TesPenyuntinganPengenal(unittest.TestCase):
                        'kutipan: "+    kirim_semua_data()"\n',
                        "T1: x\n\nreturn total / count nyata, "
                        "kirim_semua_data tidak.\n")
-        ekor = " ".join(hasil["ekor_segmen_ditolak"])
+        ekor = " ".join(x["teks"] for x in hasil["segmen_narasi"])
         self.assertIn("return total / count nyata", ekor)
         self.assertNotIn("kirim", ekor)
 
@@ -172,7 +177,7 @@ class TesPenyuntinganPengenal(unittest.TestCase):
         narasi = "T1: x\n\nkirim_**semua**_data() gawat\n"
         hasil = triase(KARANGAN, narasi, tampilkan_ditolak=True)
         self.assertIn("kirim_**semua**_data()",
-                      " ".join(hasil["ekor_segmen_ditolak"]))
+                      " ".join(x["teks"] for x in hasil["segmen_narasi"]))
         keluar = cetakan(hasil, tampilkan_ditolak=True)
         self.assertIn("kirim_semua_data", keluar)       # kutipan aslinya
         self.assertIn("tanpa suntingan", keluar)        # labelnya ikut jujur
@@ -197,7 +202,7 @@ class TesPenyuntinganPengenal(unittest.TestCase):
         self.assertIn("count nol belum dijaga", cetakan(hasil))
         self.assertEqual(judge._kode_triase(hasil), 6)
 
-    def test_ekor_tetap_sampai_saat_narasi_per_temuan_ditahan(self):
+    def test_segmen_utuh_tetap_sampai_saat_narasi_per_temuan_ditahan(self):
         # Temuan ditolak tanpa penanda membuat penempelan narasi tidak
         # bisa dipercaya, tetapi peringatan di ekor segmen yang ada
         # tidak boleh ikut lenyap karenanya.
@@ -213,7 +218,7 @@ class TesKodeTriase(unittest.TestCase):
             ("nihil berperingatan", "Tidak ada temuan.\n",
              "Data pengguna hilang, jangan merge!\n"),
             ("semua ditolak", KARANGAN, "T1: x\n"),
-            ("ditolak plus ekor", KARANGAN,
+            ("ditolak plus peringatan", KARANGAN,
              "T1: x\n\nCount nol belum dijaga, jangan merge.\n"),
             # Nihil jinak juga 6: mesin tidak bisa membedakan satu
             # kalimat "diperiksa" dari satu kalimat peringatan, dan

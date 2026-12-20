@@ -245,12 +245,12 @@ class TesCliEgm(TesCliTriase):
         r = self.jalankan(temuan, "T1: narasi karangan yang meyakinkan.\n",
                           "--json", str(keluar))
         self.assertNotIn("kirim_semua_data", r.stdout)
-        # Segmen satu blok tidak bisa dipisahkan dari catatan penutup
-        # yang mungkin ada di dalamnya, jadi sejak EGM atas e7d1607 ia
-        # sampai utuh sudah disunting di bawah label yang mengatakan
-        # itu. Yang tetap disembunyikan adalah kutipannya.
+        # Sejak EGM ronde 2 semua segmen sampai utuh sesudah
+        # disunting di bawah label tingkatnya; alat tidak menebak di
+        # mana penjelasan berhenti. Yang tetap disembunyikan adalah
+        # kutipannya.
         self.assertIn("narasi karangan", r.stdout)
-        self.assertIn("tidak bisa dipisahkan", r.stdout)
+        self.assertIn("[T1 — DITOLAK", r.stdout)
         self.assertIn("tidak ada verbatim", r.stdout)
         self.assertNotIn("kirim_semua_data", keluar.read_text())
         r = self.jalankan(temuan, "T1: narasi karangan yang meyakinkan.\n",
@@ -323,7 +323,7 @@ class TesCliEgm(TesCliTriase):
         ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
         r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    kirim_rahasia()"\n',
                           "T1: karangan.\n   \nCatatan terakhir: count nol belum dijaga.\n")
-        self.assertIn("count nol belum dijaga", r.stdout); self.assertIn("Ekor segmen temuan ditolak", r.stdout)
+        self.assertIn("count nol belum dijaga", r.stdout); self.assertIn("[T1 — DITOLAK", r.stdout)
         self.assertNotIn("kirim_rahasia", r.stdout)
 
 
