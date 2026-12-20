@@ -177,7 +177,10 @@ class TesKlitisBukti(unittest.TestCase):
         for isi in ("+    hapus_data-nyawa = 1", "+    hapus_datanyawa = 1",
                     "+    hapus_data-lahir = 1", "+    hapus_datalahir = 1",
                     "+    **hapus_data**nyawa disebut",
-                    "+    (hapus_data)nyawa disebut",
+                    # (hapus_data)nyawa dulu ada di sini. Ronde 6
+                    # mengeluarkannya: kurung bukan penghubung, jadi
+                    # nama itu berdiri sendiri di bukti, dan
+                    # test_egm_ronde6 mengunci dua arahnya.
                     "+    hapus_data-nyalahir = 1",
                     # Satu akhiran saja yang dilepas, bukan berulang.
                     "+    hapus_datanyanyalah disebut"):
@@ -254,7 +257,7 @@ class TesRincianDanDetektor(unittest.TestCase):
         # Arah rusaknya teks utuh: tiap kasus membawa keluaran utuh
         # yang diharapkan, dan kasus multi-baris yang memang berubah
         # di baris karangannya menyebut harapannya terang-terangan.
-        _, rusak, batas = modul.korpus()
+        _, rusak, batas, _ = modul.korpus()
         harapan = [c[3] for c in rusak]
         self.assertIn("+    return total / count\n<kutipan ditolak>", harapan)
         self.assertEqual(

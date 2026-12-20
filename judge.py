@@ -1038,10 +1038,28 @@ RE_PROSA_JINAK = re.compile(r"""(?ix)
 """)
 
 
+# Pagarnya dicocokkan dulu, utuh dan rakus, baru sisa barisnya
+# diperiksa. Ronde 6 menemukan urutan lama jatuh di dua tempat
+# sekaligus: pola galatnya (```+ atau ~~~+ lalu \s*\S) mundur satu
+# karakter supaya backtick keempat bisa jadi \S-nya, jadi pagar
+# kosong empat backtick terbaca berisi teks, sementara
+# _normalkan_baris tidak mengenal tilde sama sekali, jadi ~~~ yang
+# kosong jatuh sebagai baris di luar slot. Pagar adalah tiga atau
+# lebih backtick, atau tiga atau lebih tilde, berapa pun panjangnya;
+# yang menentukan hiasan atau isi adalah sisanya, bukan panjangnya.
+RE_PAGAR = re.compile(r"^\s*(?:`{3,}|~{3,})(.*)$")
+
+
+def _sisa_pagar(baris):
+    """Sisa baris sesudah pagarnya, atau None bila bukan pagar."""
+    m = RE_PAGAR.match(baris)
+    return m.group(1).strip() if m else None
+
+
 def _normalkan_baris(mentah):
     """Kembalikan (teks, apakah_judul); hiasan markdown di luar kutipan saja."""
     b = mentah.strip()
-    if re.fullmatch(r"```[A-Za-z0-9_-]*", b) or re.fullmatch(r"[-*_]{3,}", b):
+    if re.fullmatch(r"[-*_]{3,}", b):
         return "", False
     judul = False
     if m := re.match(r"#{1,6}\s+(.*)$", b):
@@ -1053,6 +1071,18 @@ def _normalkan_baris(mentah):
         b = baru
     if b.startswith("|") and b.endswith("|") and len(b) > 1:
         b = b[1:-1].strip()
+    if (sisa := _sisa_pagar(b)) is not None:
+        # Definisi pagar yang sama dengan _ekstrak_slot, tilde
+        # termasuk, dan sesudah awalan seperti > dibuang, jadi
+        # > ~~~ juga hiasan. Pagar kosong tidak membawa apa pun;
+        # yang membawa teks menyerahkan sisanya sebagai barisnya,
+        # karena _ekstrak_slot sudah menggagalkan pagar berteks yang
+        # berdiri sendiri dan penanda narasi seperti ```T1 tidak
+        # boleh hilang hanya karena pagarnya tiga backtick, bukan
+        # empat.
+        if not sisa:
+            return "", False
+        b = sisa
     hasil, di_kutip, i = [], False, 0
     while i < len(b):
         c = b[i]
@@ -1092,14 +1122,16 @@ def _ekstrak_slot(teks, galat):
     """
     slot = []
     for mentah in teks.splitlines():
-        if re.match(r"\s*(?:```+|~~~+)\s*\S", mentah):
+        if (sisa := _sisa_pagar(mentah)) is not None:
             # ```Bug dan ```Peringatan dulu tertelan sebagai tag bahasa
             # pagarnya, jadi peringatan satu kata hilang tanpa galat.
-            # Pagar kosong tetap hiasan yang diabaikan, dan isinya
-            # dinilai baris per baris seperti teks biasa; pagar yang
-            # membawa teks apa pun di barisnya sendiri adalah galat,
-            # termasuk tag bahasa yang sebenarnya jinak.
-            galat.append(f"pagar kode berisi teks: {mentah.strip()!r}")
+            # Pagar kosong tetap hiasan yang diabaikan, berapa pun
+            # panjang backtick atau tilde-nya, dan isinya dinilai
+            # baris per baris seperti teks biasa; pagar yang membawa
+            # teks apa pun di barisnya sendiri adalah galat, termasuk
+            # tag bahasa yang sebenarnya jinak.
+            if sisa:
+                galat.append(f"pagar kode berisi teks: {mentah.strip()!r}")
             continue
         b, judul = _normalkan_baris(mentah)
         if not b:
@@ -1231,6 +1263,15 @@ def _segmen_narasi(narasi):
 #    dipertahankan pada cek nyatanya (ronde 4): baris yang tandanya
 #    dibalik bukan baris nyata, jadi sebutan bertandanya disunting,
 #    sementara isi tanpa tanda yang memang ada di bukti tinggal.
+#    Harganya ada di baris pendeknya, dan ronde 6 meminta harga itu
+#    disebut alih-alih disembunyikan di balik ambang empat karakter:
+#    kutipan multi-baris yang memuat baris else: atau pass yang
+#    tidak ada di bukti menyunting kata yang sama di prosa segmen
+#    yang disunting, karena mesin tidak tahu apakah else: di narasi
+#    itu sebutan baris karangannya atau kata biasa. Ambangnya tidak
+#    dinaikkan, sebab baris pendek yang nyata-nyata karangan memang
+#    harus pergi; segmen terverifikasi dan berbukti tidak kena,
+#    karena segmen itu tidak disunting sama sekali.
 # 2. Pengenal khas dari kutipan itu — ber-garis-bawah di tengah,
 #    CamelCase, atau campuran huruf dan digit, inti 5 sampai 128
 #    karakter — yang tidak dikenal bukti dalam inti ternormalkan
@@ -1313,8 +1354,18 @@ def _segmen_narasi(narasi):
 #
 # Di luar itu teksnya tinggal juga: nama pendek atau umum di konteks
 # apa pun, parafrasa, salah eja, huruf mirip dari alfabet lain, nama
-# yang lebih panjang, nama ber-tanda-hubung di dalam kutipannya, dan
-# pengenal raksasa. Dua ronde sebelumnya menunjukkan arah sebaliknya
+# yang lebih panjang, nama yang di dalam kutipannya hanya disambung
+# tanda hubung, titik, garis miring, atau kolon, dan pengenal
+# raksasa. Tiga pemisah terakhir itu masuk daftar di ronde 6, bukan
+# karena perilakunya berubah melainkan karena klaimnya cuma menyebut
+# tanda hubung: _pengenal_karangan membaca token \w+, jadi
+# kirim-semua-rahasia, config.database.host, /kirim/semua/rahasia,
+# dan sesi:rahasia sama-sama tidak menyisakan satu token khas pun
+# bila tokennya sendiri tidak khas, dan nama itu tinggal di prosa
+# walau baris persisnya pergi sebagai kutipan. Kelas pengenalnya
+# sengaja tidak dibuka untuk menutupnya, karena token yang disambung
+# titik atau kolon adalah bentuk kalimat dan rute yang sah juga.
+# Dua ronde sebelumnya menunjukkan arah sebaliknya
 # tidak konvergen — setiap konteks kode baru untuk nama pendek
 # membuka kebocoran di konteks berikutnya sambil merusak teks sah —
 # jadi ini batas klaimnya, bukan lubang yang menunggu bentuk
@@ -1416,9 +1467,22 @@ _RE_HIASAN_PENUH = re.compile(_HIASAN)
 #   sendiri: batas kata tidak melompatinya, jadi namanya sendiri
 #   tetap pergi dan yang tinggal cuma penutup beserta klitiknya.
 #
-# Nama lain yang kebetulan diawali klitik tetap ditolak batas kata,
-# dalam penutup apa pun: **kirim_semua_data**nyawa, -lahir, dan
+# Nama lain yang kebetulan diawali klitik tetap ditolak batas kata
+# bila penutupnya melekat: **kirim_semua_data**nyawa, -lahir, dan
 # -nyalahir meninggalkan huruf menempel sesudah klitik terpanjangnya.
+# Ronde 6 menemukan separuh yang hilang dari kalimat itu. Klitik
+# yang masih terhubung ke huruf sesudahnya bukan klitik, jadi
+# akhirannya tidak boleh menelan mu dari mungkin lalu membiarkan
+# batas kata menolak seluruh cocoknya: (kirim_semua_data)mungkin
+# dan (return None)nyawa bocor utuh persis begitu, padahal kurung
+# bukan karakter lekat dan nama di dalamnya memang dua hal dari kata
+# sesudahnya. Akhirannya karena itu ditutup lookahead yang
+# mencerminkan _terhubung_kanan persis — huruf langsung, huruf di
+# balik paling banyak 32 karakter lekat, atau tanda hubung yang
+# menghubungkan — sehingga akhiran yang bukan klitik gugur utuh dan
+# namanya dinilai sendirian. Di balik kurung nama itu lalu pergi dan
+# kata sesudahnya tinggal; di balik ** atau tanda hubung batas kata
+# tetap menolaknya, karena di sana hurufnya memang menempel.
 # _KLITIK_MENEMPEL adalah bentuk menempelnya untuk bukti, diturunkan
 # dari dua tupel yang sama, bukan daftar ketiga.
 _KLITIK_PEMILIK = ("nya", "ku", "mu")
@@ -1442,8 +1506,12 @@ _KLITIK = (rf"(?i:{_pola_klitik(_KLITIK_PEMILIK)}"
            rf"(?:{_RENTETAN_PENUTUP}(?:-{_RENTETAN_PENUTUP})?"
            rf"{_pola_klitik(_KLITIK_PARTIKEL)})?"
            rf"|{_pola_klitik(_KLITIK_PARTIKEL)})")
+# Cermin _terhubung_kanan: klitiknya berhenti di sini, atau ia
+# bukan klitik. Tanpa ini akhiran menelan awalan kata lain dan
+# penolakan batas kata sesudahnya membuang namanya juga.
+_KLITIK_BERHENTI = rf"(?![{re.escape(_LEKAT)}]{{0,32}}(?:[^\W_]|-[^\W_]))"
 _KLITIK_AKHIRAN = (rf"{_RENTETAN_PENUTUP}(?:-{_RENTETAN_PENUTUP})?"
-                   rf"{_KLITIK}")
+                   rf"{_KLITIK}{_KLITIK_BERHENTI}")
 _RE_KLITIK_AKHIRAN = re.compile(_KLITIK_AKHIRAN)
 _KLITIK_TERPANJANG = max(len(k) for k in _KLITIK_MENEMPEL)
 
@@ -1551,12 +1619,19 @@ def _inti_dikenal(teks):
     karena intinya tidak berakhir klitik — hapus_datanyawa dan
     hapus_datalahir tidak mengenal hapusdata — dan ujung rentetannya
     dinilai dengan menjalankan akhiran polanya sendiri sebelum batas
-    katanya, jadi hapus_data-nyawa, **hapus_data**nyawa, maupun
-    (hapus_data)nyawa tidak mengenalnya juga. Harganya disebut apa
-    adanya: nama karangan yang intinya dikenal lewat klitik menempel
-    tinggal, dan kata nyata yang kebetulan berakhir seperti klitik,
-    misalnya data_sekolah, ikut mengenal dasarnya, karena pola tidak
-    bisa membedakan keduanya.
+    katanya, jadi hapus_data-nyawa dan **hapus_data**nyawa tidak
+    mengenalnya juga. Kurung adalah pengecualian yang memang harus
+    ada sejak ronde 6, bukan celah: klitik yang terhubung ke huruf
+    sesudahnya bukan klitik, jadi akhirannya gugur, dan kurung tidak
+    melekatkan nama di dalamnya ke kata sesudahnya. Bukti
+    (hapus_data)mungkin karena itu mengenal hapusdata, sama seperti
+    pola memotong nama karangan di balik kurung yang sama; bukti yang
+    tidak mengenalnya akan membiarkan teks sah itu ikut terpotong.
+    Harganya disebut apa adanya: nama karangan yang intinya dikenal
+    lewat klitik menempel atau lewat nama di dalam kurung tinggal,
+    dan kata nyata yang kebetulan berakhir seperti klitik, misalnya
+    data_sekolah, ikut mengenal dasarnya, karena pola tidak bisa
+    membedakan keduanya.
 
     Teksnya dibaca dalam semua bacaan _bacaan_hiasan, dengan hiasan
     yang dibuang diganti satu titik supaya pemisahnya tidak hilang.
@@ -1635,11 +1710,12 @@ def _tambah_rentetan(dikenal, teks, rentetan):
             # klitik yang sama dijalankan dulu, baru batas katanya.
             # Bukti kirim_semua_data-nyalah, **kirim_semua_data**nya,
             # dan (kirim_semua_data)nya karena itu mengenal namanya,
-            # sementara -nyawa, -lahir, **...**nyawa, (...)nyawa, dan
-            # -lanjutan meninggalkan huruf menempel dan tidak
-            # mengenalnya. Menilai batas katanya lebih dulu, seperti
-            # dulu, membuat kurung terbaca pemisah yang bersih dan
-            # (hapus_data)nyawa ikut mengenal hapusdata.
+            # sementara -nyawa, -lahir, **...**nyawa, dan -lanjutan
+            # meninggalkan huruf menempel dan tidak mengenalnya.
+            # (...)mungkin mengenalnya sejak ronde 6, dan itu memang
+            # benar di dua arahnya: akhirannya bukan klitik, kurungnya
+            # bukan penghubung, jadi namanya berdiri sendiri di bukti
+            # persis seperti pola memotongnya sendiri di narasi.
             m = _RE_KLITIK_AKHIRAN.match(teks, akhir.end())
             if not _terhubung_kanan(teks, m.end() if m else akhir.end()):
                 _tambah_inti(dikenal, inti)
@@ -2167,9 +2243,20 @@ def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
                  "panjang seperti return None2 atau xreturn None, nama "
                  "pendek atau umum di konteks apa pun, parafrasa tanpa "
                  "pengenal, salah eja, huruf mirip, nama yang lebih "
-                 "panjang, escape di luar daftar itu, hiasan yang lebih "
-                 "panjang dari batasnya, dan pengenal raksasa bisa tetap "
-                 "terlihat, termasuk di bawah label ditolak")
+                 "panjang, nama yang di dalam kutipannya hanya "
+                 "disambung tanda hubung, titik, garis miring, atau "
+                 "kolon seperti ambil-semua-rahasia, "
+                 "config.database.host, /ambil/semua/rahasia, atau "
+                 "sesi:rahasia bila tokennya sendiri tidak khas, escape "
+                 "di luar daftar itu, hiasan yang lebih panjang dari "
+                 "batasnya, dan pengenal raksasa bisa tetap terlihat, "
+                 "termasuk di bawah label ditolak; sebaliknya baris "
+                 "pendek dari kutipan multi-baris yang ditolak, yang "
+                 "sekurang-kurangnya empat karakter dan tidak ada di "
+                 "bukti seperti else: atau pass, bisa menyunting kata "
+                 "yang sama di prosa segmen yang disunting, karena "
+                 "mesin tidak bisa membedakannya dari sebutan baris "
+                 "karangannya")
     if hasil.get("segmen_narasi"):
         _cetak(f"\n## Narasi hakim utuh (tidak dinilai, baca sendiri; "
                f"semua segmen dicetak utuh, "

@@ -117,7 +117,18 @@ milik slot itu.
 Di segmen yang memang disunting, jaminannya persis dua hal. Pertama,
 kutipan persis yang bukan baris nyata di bukti disunting, termasuk
 baris-barisnya sendiri yang sekurang-kurangnya empat karakter, supaya
-satu kurung tutup tidak menyunting semua kurung. Batas kata yang sama
+satu kurung tutup tidak menyunting semua kurung. Harganya ada di baris
+pendeknya, dan ronde 6 meminta harga itu disebut alih-alih
+disembunyikan di balik ambang empat karakter itu. Kutipan
+multi-baris yang memuat baris `else:` atau `pass` yang tidak ada di
+bukti menyunting kata yang sama di prosa segmen yang disunting,
+karena mesin tidak tahu apakah `else:` di narasi itu sebutan baris
+karangannya atau kata biasa. Ambangnya tidak dinaikkan, sebab baris
+pendek yang nyata-nyata karangan memang harus pergi, dan segmen
+terverifikasi maupun berbukti tidak kena sama sekali karena segmen
+itu tidak disunting. Korpusnya mengukur harga itu dengan kutipan yang
+benar-benar memuat baris pendeknya, bukan dengan kata kunci yang
+kebetulan tidak ada di kutipannya. Batas kata yang sama
 dengan pengenalnya berlaku di sini juga, dan ronde 4 menemukan batas
 itu belum pernah diungkap: kutipan yang menempel ke kata yang lebih
 panjang seperti `return None2`, `xreturn None`, atau
@@ -158,7 +169,20 @@ sebelahnya — `(kirim_semua_data)xyz` memang dua hal — tetapi klitik
 boleh menempel sesudahnya. Akhirannya rentetan penutup sampai
 32 karakter, tanda hubung opsional beserta rentetan sesudahnya, lalu
 klitiknya, dengan rentetan yang sama boleh ada di antara pemilik dan
-partikel dan zero-width di antara huruf klitik. Penutup di luar
+partikel dan zero-width di antara huruf klitik. Klitik yang masih
+terhubung ke huruf sesudahnya bukan klitik, dan ronde 6 menemukan
+kenapa kalimat itu harus jadi bagian definisinya, bukan akibatnya.
+Akhiran lama menelan `mu` dari `mungkin` dan `nya` dari `nyawa`, lalu
+batas kata menolak seluruh cocoknya, jadi `(kirim_semua_data)mungkin`
+dan `(return None)nyawa` bocor utuh padahal kurung bukan karakter
+lekat dan nama di dalamnya memang dua hal dari kata sesudahnya.
+Akhirannya sekarang ditutup lookahead yang mencerminkan batas katanya
+persis — huruf langsung, huruf di balik paling banyak 32 karakter
+lekat, atau tanda hubung yang menghubungkan — sehingga akhiran yang
+bukan klitik gugur utuh dan namanya dinilai sendirian. Di balik kurung
+nama itu lalu pergi dan kata sesudahnya tinggal, sementara
+`**kirim_semua_data**nyawa` dan `kirim_semua_data-nyawa` tetap
+tinggal, karena di sana hurufnya memang menempel. Penutup di luar
 daftar itu, seperti `}`, tidak membuat namanya bocor, karena batas
 kata tidak melompatinya; yang tinggal cuma penutup beserta
 klitiknya. Pemindaian juga maju satu karakter sesudah cocok yang
@@ -207,9 +231,13 @@ memotong keduanya, dan hanya satu akhiran yang dilepas. Nama lain
 tidak ikut turun, karena intinya tidak berakhir klitik, dan ujung
 rentetannya dinilai dengan menjalankan akhiran polanya sendiri
 sebelum batas katanya, jadi `hapus_data-nyawa`,
-`**hapus_data**nyawa`, `(hapus_data)nyawa`, dan `hapus_datalahir`
-semuanya tidak mengenal `hapusdata` dan nama karangannya tetap pergi
-bila disebut sendiri. Harganya disebut apa adanya dan tidak berubah
+`**hapus_data**nyawa`, dan `hapus_datalahir` semuanya tidak mengenal
+`hapusdata` dan nama karangannya tetap pergi bila disebut sendiri.
+Kurung adalah pengecualian yang memang harus ada sejak ronde 6, bukan
+celah: akhiran `(hapus_data)mungkin` bukan klitik dan kurungnya bukan
+penghubung, jadi nama itu berdiri sendiri di bukti persis seperti pola
+memotongnya sendiri di narasi, dan bukti yang tidak mengenalnya akan
+membiarkan teks sah itu ikut terpotong. Harganya disebut apa adanya dan tidak berubah
 dari sebelumnya, hanya lebih lebar tempat berlakunya: `userid`,
 `sesi-aktif`, `user.id`, `data["pengguna"]`, maupun `hapus_datanya`
 yang nyata membuat nama ber-garis-bawah karangannya tidak disunting,
@@ -280,22 +308,35 @@ label ditolak di konteks apa pun, termasuk sebagai argumen fungsi dan
 di dalam string. Parafrasa tanpa pengenal tercetak dengan sengaja —
 itu peringatan hakim, bukan bukti, dan menyembunyikannya lebih
 berbahaya — sementara salah eja, huruf mirip dari alfabet lain, nama
-yang lebih panjang, nama ber-tanda-hubung di dalam kutipannya, dan
-pengenal di atas 128 karakter inti juga tinggal; kutipan persisnya
-tetap pergi sebagai kutipan di segmen yang disunting. Tiga ronde
+yang lebih panjang, nama yang di dalam kutipannya hanya disambung
+tanda hubung, titik, garis miring, atau kolon, dan pengenal di atas
+128 karakter inti juga tinggal; kutipan persisnya tetap pergi sebagai
+kutipan di segmen yang disunting. Empat pemisah itu disebut semuanya
+sejak ronde 6, karena klaim lamanya cuma menyebut tanda hubung padahal
+token yang sama tidak menyisakan satu token khas pun untuk
+`config.database.host`, `/kirim/semua/rahasia`, dan `sesi:rahasia`
+juga, selama tokennya sendiri tidak khas. Kelas pengenalnya sengaja
+tidak dibuka untuk menutupnya: token yang disambung titik atau kolon
+adalah bentuk kalimat, rute, dan kunci konfigurasi yang sah juga, jadi
+ini batas yang diakui, bukan bentuk yang menunggu ronde berikutnya.
+Tiga ronde
 review menunjukkan arah sebaliknya tidak konvergen: setiap konteks
 kode baru untuk nama pendek, tanda komentar baru, dan pemisah baru
 membuka kebocoran di konteks berikutnya sambil merusak teks sah.
 Korpus yang dibangun tangan di `laporan/ukur_penyuntingan.py`, sekarang
-termasuk reproducer ronde 3, 4, dan 5 dan prosa sah yang sama katanya,
-mengukur jaminan yang tersisa itu apa adanya: 0/225 bocor di segmen
+termasuk reproducer ronde 3 sampai 6 dan prosa sah yang sama katanya,
+mengukur jaminan yang tersisa itu apa adanya: 0/235 bocor di segmen
 yang disunting (141 varian hiasan pengenal khas termasuk klitik
 bertanda hubung, 29 markup, klitik bertumpuk, dan escape ronde 4,
 20 klitik sesudah penutup, 3 cocok sah yang tumpang tindih dengan
-cocok ditolak, dan 7 nama karangan di samping nama lain berawalan
-klitik di bukti dari ronde 5, 4 tanda diff dibalik, 10 tanpa tebakan
-bahasa, 11 kutipan persis), 0/85 teks sah rusak, 44/44 kasus batas
-memang tinggal, dan 15/15 kasus cakupan segmen sesuai jaminan atas
+cocok ditolak, dan 6 nama karangan di samping nama lain berawalan
+klitik di bukti dari ronde 5, 11 nama dan kutipan berkurung dengan kata
+lain sesudahnya dari ronde 6, 4 tanda diff dibalik, 10 tanpa tebakan
+bahasa, 11 kutipan persis), 0/90 teks sah rusak, 48/48 kasus batas
+memang tinggal, 2/2 kasus harga yang diakui memang hilang — prosa
+segmen yang disunting yang katanya sama dengan baris pendek kutipan
+multi-barisnya — 18/18 pagar kode sesuai jaminan, dan 17/17 kasus
+cakupan segmen sesuai jaminan atas
 `urai_triase` utuh, dengan segmen terverifikasi dan berbukti persis
 seperti ditulis hakim. Arah rusaknya membandingkan teks utuh sejak
 ronde 5, bukan substring, karena cek substring tidak melihat
@@ -314,9 +355,11 @@ jadi ketiganya sekarang dibaca detektor dan dihitung di batas, tempat
 implementasi memang tidak menjanjikannya; entitas warisannya diambil
 dari tabel `html.entities.html5`, karena regex yang rakus akan menelan
 `&shysemua` utuh beserta separuh namanya. Korpusnya tumbuh lebih dulu
-daripada perbaikannya, dan dijalankan atas kode ronde 4 ia menangkap
-21/225 bocor dan 4/85 teks sah rusak, jadi angkanya memang punya daya
-untuk gagal. Tiap kasus
+daripada perbaikannya, dan dijalankan atas kode ronde 5 ia menangkap
+9/235 bocor, 9/18 pagar, dan 16/17 cakupan segmen, jadi angkanya memang
+punya daya untuk gagal; dua kasus harganya kena di kode lama juga,
+karena harga itu memang tidak diperbaiki, cuma berhenti disembunyikan.
+Tiap kasus
 batas dihitung sekali dan tidak dikalikan varian hiasan untuk
 menggelembungkan penyebut mana pun, dan bentuk ber-spasi yang
 jaminannya dicabut tidak lagi ada di penyebut bocor. Angka lama 0/423
@@ -358,7 +401,12 @@ membuka isi penuh galat itu juga, bukan cuma kutipan ditolaknya, dan
 bantuan CLI-nya mengatakan begitu. Pagar kode yang membawa
 teks apa pun di barisnya sendiri adalah galat, termasuk tag bahasa
 yang sebenarnya jinak, karena pagar bertuliskan Bug dulu tertelan sebagai tag
-bahasa; pagar kosong tetap hiasan dan isinya dinilai baris per baris.
+bahasa; pagar kosong berapa pun panjang backtick atau tilde-nya tetap
+hiasan dan isinya dinilai baris per baris. Pagarnya dicocokkan dulu
+lalu sisa barisnya diperiksa, dari satu definisi untuk slot dan
+penanda narasi, karena pola lama mundur satu karakter supaya backtick
+keempat bisa jadi teksnya dan tilde tidak dikenal normalisasinya sama
+sekali.
 Indentasi dalam tidak ditebak: narasi berindentasi dalam sampai apa
 adanya, dan slot berindentasi dalam tetap terbaca sebagai slot,
 karena alat tidak membedakan blok kode berindentasi dari daftar

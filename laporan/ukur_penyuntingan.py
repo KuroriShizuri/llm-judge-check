@@ -62,6 +62,21 @@ suntingannya saja:
   hanya segmen ditolak, tanpa penanda, yatim, serta penempelan
   ditahan yang disunting. Ini satu-satunya bagian yang angkanya
   berbunyi sesuai jaminan, bukan yang kena.
+- **Harga yang diakui**: arah sebaliknya dari batas, dan ronde 6
+  adalah alasan arah ini perlu ada sendiri. Baris pendek dari
+  kutipan multi-baris yang ditolak — sekurang-kurangnya empat
+  karakter, tidak ada di bukti, seperti else: atau pass — menyunting
+  kata yang sama di prosa segmen yang disunting. Kasus lama tidak
+  bisa melihatnya, karena kasus kata kuncinya memakai kutipan yang
+  tidak memuat kata kuncinya sama sekali; tiap kasus di sini memakai
+  kutipan yang benar-benar memuat baris pendeknya, dan harapan utuhnya
+  menyebut prosa yang memang hilang. Memasukkannya ke penyebut rusak
+  dengan harapan yang sudah rusak akan membuat angka rusak terbaca
+  bersih, jadi angkanya dilaporkan sendiri.
+- **Pagar kode**: pagar kosong berapa pun panjang backtick atau
+  tilde-nya adalah hiasan, dan pagar yang membawa teks adalah galat.
+  Ini bukan penyuntingan, tetapi reproducer ronde 6-nya tinggal di
+  korpus yang sama supaya korpusnya jalan utuh, bukan cuma separuh.
 
 Korpusnya dibangun tangan untuk kelas yang ditemukan EGM dan kelas
 sebelumnya, bukan diambil dari pemakaian nyata. Angka di sini karena
@@ -210,7 +225,7 @@ def hiasan(nama):
 
 
 def korpus():
-    bocor, rusak, batas = [], [], []
+    bocor, rusak, batas, harga = [], [], [], []
 
     # --- bocor: hiasan pengenal khas
     for nama in ("kirim_semua_data", "hapus_log_audit", "count_x",
@@ -366,12 +381,34 @@ def korpus():
     for isi in ("+    hapus_data-nyawa = 1", "+    hapus_datanyawa = 1",
                 "+    hapus_data-lahir = 1", "+    hapus_datalahir = 1",
                 "+    **hapus_data**nyawa disebut",
-                "+    (hapus_data)nyawa disebut",
                 "+    hapus_data-nyalahir = 1"):
         bocor.append(("bukti klitik bukan nama lain ronde 5",
                       ["+    hapus_data()"],
                       "Catatan: hapus_data karangan gawat.", "hapusdata",
                       bukti_isi(isi)))
+    # (hapus_data)nyawa dulu ada di daftar itu, dan ronde 6
+    # mengeluarkannya dengan sengaja: kurung tidak melekatkan nama ke
+    # kata sesudahnya, jadi nama itu memang berdiri sendiri di bukti
+    # dan teks sahnya ada di rusak, harganya di batas.
+
+    # --- bocor: EGM ronde 6, klitik yang terhubung ke huruf
+    # sesudahnya bukan klitik. Akhiran lama menelan mu dari mungkin
+    # dan nya dari nyawa, lalu batas kata menolak seluruh cocoknya,
+    # jadi nama di dalam kurung bocor utuh padahal kurung bukan
+    # karakter lekat. Akhirannya sekarang gugur utuh dan namanya
+    # dinilai sendirian. Dua kasus terakhir lawannya: klitik yang
+    # memang berhenti tetap pergi bersama namanya, jadi lookahead-nya
+    # tidak bisa lolos dengan membuang klitik sama sekali.
+    for v in ("(kirim_semua_data)mungkin", "(kirim_semua_data)nyawa",
+              "[kirim_semua_data]kukuh", "(kirim_semua_data)lahir",
+              "(kirim_semua_data)punya", "(kirim_semua_data)nyalahir",
+              "(kirim_semua_data)nya\u200bwa", "(kirim_semua_data)nya2",
+              "(kirim_semua_data)nya", "(kirim_semua_data)nyalah"):
+        bocor.append(("bukan klitik ronde 6", ["+    kirim_semua_data()"],
+                      f"Catatan: {v} gawat.", "kirimsemuadata"))
+    # Kutipan persis memakai akhiran yang sama persis.
+    bocor.append(("bukan klitik ronde 6", ["+    return None"],
+                  "Catatan: (return None)nyawa gawat.", "returnnone"))
 
     # --- rusak: nama yang lebih panjang adalah nama yang berbeda
     lebih_panjang = [
@@ -557,6 +594,47 @@ def korpus():
         rusak.append(("klitik bukti ronde 5", ["+    kirim_semua_data()"],
                       teks, teks))
 
+    # --- rusak: EGM ronde 6. Penutup yang melekat tetap menolak nama
+    # lain, jadi **nama**nyawa dan nama-nyawa tidak ikut berubah
+    # karena kurung sekarang tertangkap; dan nama di dalam kurung yang
+    # memang ada di bukti tinggal persis, karena bukti membaca
+    # akhiran yang sama dengan polanya. Kasus terakhir ambang baris
+    # pendeknya dari sisi lain: baris di bawah empat karakter tidak
+    # menyunting apa pun.
+    for teks in ("**kirim_semua_data**nyawa sah",
+                 "kirim_semua_data-nyawa sah"):
+        rusak.append(("bukan klitik ronde 6", ["+    kirim_semua_data()"],
+                      teks, teks))
+    for isi, teks in (
+            ("+    (hapus_data)mungkin disebut",
+             "(hapus_data)mungkin yang nyata tetap terbaca."),
+            ("+    (hapus_data)nyawa disebut",
+             "(hapus_data)nyawa yang nyata tetap terbaca.")):
+        rusak.append(("bukan klitik ronde 6", ["+    hapus_data()"],
+                      teks, teks, bukti_isi(isi)))
+    rusak.append(("baris pendek ronde 6",
+                  ["+    x=1\n+    kirim_semua_data()"],
+                  "Nilai x=1 tetap terbaca.", "Nilai x=1 tetap terbaca."))
+
+    # --- harga: baris pendek kutipan multi-baris menyunting prosa.
+    # Kutipannya benar-benar memuat baris pendeknya — else: dan pass
+    # di kasus pertama, raise di kasus kedua, dan tidak satu pun ada
+    # di bukti bersama — jadi kata yang sama di prosa segmen yang
+    # disunting memang hilang. Harapan utuhnya menyebut kehilangan
+    # itu terang-terangan.
+    for kutipan, teks, harapan in (
+            ("+    if count:\n+        kirim_semua_data()\n"
+             "+    else:\n+        pass",
+             "Cabang else: kosong, isinya cuma pass saja.",
+             "Cabang <kutipan ditolak> kosong, isinya cuma "
+             "<kutipan ditolak> saja."),
+            ("+    if count == 0:\n+        raise\n"
+             "+    kirim_semua_data()",
+             "Sebaiknya raise saja, jangan diam.",
+             "Sebaiknya <kutipan ditolak> saja, jangan diam.")):
+        harga.append(("baris pendek multi-baris ronde 6", [kutipan],
+                      teks, harapan))
+
     # --- batas yang diakui, tiap kasus sekali, dilaporkan apa adanya.
     # Baris pertama adalah reproducer EGM ronde 2 persis: nama pendek
     # sebagai argumen fungsi dan di dalam string. Bentuk ber-spasi
@@ -663,7 +741,27 @@ def korpus():
                   "Catatan: hapus_data karangan tinggal, karena "
                   "hapus_datanya nyata.", "hapusdata",
                   bukti_isi("+    hapus_datanya hilang")))
-    return bocor, rusak, batas
+    # Ronde 6: klaimnya dulu cuma menyebut nama ber-tanda-hubung,
+    # padahal token \\w+ yang sama tidak menyisakan token khas untuk
+    # titik, garis miring, dan kolon juga. Namanya ada di dalam
+    # baris yang lebih panjang di kutipannya, jadi baris persisnya
+    # memang pergi sementara sebutan namanya tinggal; kasus
+    # ber-tanda-hubungnya sudah ada di atas. Kasus terakhir harga
+    # kurung ronde 6 dari arah bukti.
+    for kutipan, teks, inti in (
+            ("+    tujuan = config.database.host",
+             "Catatan: config.database.host gawat.",
+             "configdatabasehost"),
+            ("+rute = /kirim/semua/rahasia",
+             "Catatan: /kirim/semua/rahasia gawat.",
+             "kirimsemuarahasia"),
+            ("+    x = sesi:rahasia",
+             "Catatan: sesi:rahasia gawat.", "sesirahasia")):
+        batas.append(("batas diakui", [kutipan], teks, inti))
+    batas.append(("batas diakui", ["+    hapus_data()"],
+                  "Catatan: hapus_data karangan tinggal.", "hapusdata",
+                  bukti_isi("+    (hapus_data)mungkin disebut")))
+    return bocor, rusak, batas, harga
 
 
 def ukur_segmen(judge):
@@ -756,7 +854,55 @@ def ukur_segmen(judge):
     hasil.append(("tidak disunting", "--tampilkan-ditolak membuka semuanya",
                   not any(x.get("disunting") for x in r["segmen_narasi"])
                   and "kirim_semua_data-nya" in r["segmen_narasi"][0]["teks"]))
+    # Ronde 6, di segmennya sendiri: kutipan multi-barisnya
+    # benar-benar memuat else: dan pass, dan namanya disebut di balik
+    # kurung dengan kata lain sesudahnya. Prosa yang sama persis di
+    # segmen terverifikasi tidak boleh ikut hilang.
+    multi = ('T2 — [K-CODE-01] [EV-01] Pemblokir kutipan: '
+             '"+    if count:\\n+        kirim_semua_data()\\n'
+             '+    else:\\n+        pass"\n')
+    baris = "T1: cabang else: kosong, isinya cuma pass saja."
+    r = triase(minor + multi, baris + "\n"
+               "T2: cabang else: kosong, cuma pass, dan "
+               "(kirim_semua_data)mungkin gawat.\n")
+    per_id = {x["id"]: x for x in r["segmen_narasi"]}
+    hasil += [
+        ("tidak disunting", "baris pendek di segmen terverifikasi persis",
+         per_id["T1"]["teks"] == baris),
+        ("disunting", "baris pendek dan nama berkurung di segmen ditolak",
+         per_id["T2"]["teks"] == "T2: cabang <kutipan ditolak> kosong, "
+         "cuma <kutipan ditolak>, dan (<pengenal ditolak>)mungkin "
+         "gawat."),
+    ]
     return [(k, d, bool(s)) for k, d, s in hasil]
+
+
+def ukur_pagar(judge):
+    """(deskripsi, sesuai) untuk pagar kode, atas urai_triase utuh.
+
+    Ronde 6 menemukan pagar kosong empat backtick jatuh galat karena
+    pola galatnya mundur satu karakter, sementara tilde tidak dikenal
+    _normalkan_baris sama sekali. Pagarnya sekarang dicocokkan dulu
+    dan sisanya yang menentukan, jadi panjangnya tidak berarti apa
+    pun dan teks apa pun di baris pagarnya tetap galat.
+    """
+    b, h = "a" * 40, "b" * 40
+    rentang = f"Rentang: {b}..{h}\n"
+    hasil = []
+    for pagar in ("```", "````", "`````", "~~~", "~~~~", "~~~~~",
+                  "````  ", "   ~~~", "\t````", "> ~~~", "- ````"):
+        r = judge.urai_triase(pagar + "\n" + rentang
+                              + "Tidak ada temuan.\n" + pagar + "\n",
+                              "x\n", b, h, BUKTI)
+        hasil.append((f"pagar kosong {pagar!r} hiasan", r["galat"] == []))
+    for pagar in ("```Bug", "````Bug", "~~~temuan", "~~~~python",
+                  "```python", "``` ```", "```Bug kritis: menghapus data"):
+        r = judge.urai_triase(rentang + "Tidak ada temuan.\n"
+                              + pagar + "\n", "x\n", b, h, BUKTI)
+        hasil.append((f"pagar berteks {pagar!r} galat",
+                      any("pagar kode berisi teks" in g
+                          for g in r["galat"])))
+    return [(d, bool(s)) for d, s in hasil]
 
 
 def main():
@@ -766,7 +912,7 @@ def main():
     a = p.parse_args()
     judge = muat(a.modul)
 
-    bocor, rusak, batas = korpus()
+    bocor, rusak, batas, harga = korpus()
     ringkas = {}
     gagal = []
     for arah, kasus, jelek in (
@@ -774,23 +920,31 @@ def main():
             # Teks utuh, bukan substring (ronde 5): cek kasus rusak
             # adalah keluaran utuh yang diharapkan.
             ("rusak", rusak, lambda keluar, cek: keluar != cek),
-            ("batas", batas, terbaca)):
+            ("batas", batas, terbaca),
+            # Harga kena berarti prosa yang diakui hilang memang
+            # hilang persis seperti harapan utuhnya. Kasus yang
+            # berhenti kena bukan kabar baik yang diam-diam: klaim
+            # README dan labelnya yang jadi salah, jadi ia gagal.
+            ("harga", harga, lambda keluar, cek: keluar == cek)):
         for kategori, kutipan, teks, cek, *sisa in kasus:
             keluar = judge._penyunting(kutipan, sisa[0] if sisa else BUKTI)(teks)
             kunci = (arah, kategori)
             n, k = ringkas.get(kunci, (0, 0))
             kena = jelek(keluar, cek)
             ringkas[kunci] = (n + 1, k + bool(kena))
-            if kena and arah != "batas":
+            if (kena and arah not in ("batas", "harga")) \
+                    or (arah == "harga" and not kena):
                 gagal.append(f"{arah}/{kategori}: {kutipan!r} atas {teks!r} "
                              f"-> {keluar!r} (cek {cek!r})")
     print(f"modul: {a.modul}")
-    for arah in ("bocor", "rusak", "batas"):
+    for arah in ("bocor", "rusak", "batas", "harga"):
         total = sum(n for (x, _), (n, _) in ringkas.items() if x == arah)
         kena = sum(k for (x, _), (_, k) in ringkas.items() if x == arah)
         nama = {"bocor": "bocor (nama karangan masih terbaca)",
                 "rusak": "rusak (teks sah ikut berubah)",
-                "batas": "batas diakui (memang tinggal)"}[arah]
+                "batas": "batas diakui (memang tinggal)",
+                "harga": "harga diakui (prosa segmen disunting memang "
+                         "hilang)"}[arah]
         print(f"\n{nama}: {kena}/{total}")
         for (x, kategori), (n, k) in sorted(ringkas.items()):
             if x == arah:
@@ -804,6 +958,10 @@ def main():
         for d, s in isi:
             if not s:
                 gagal.append(f"segmen/{kategori}: {d}")
+    pagar = ukur_pagar(judge)
+    print(f"\npagar kode (sesuai jaminan): "
+          f"{sum(s for _, s in pagar)}/{len(pagar)}")
+    gagal += [f"pagar: {d}" for d, s in pagar if not s]
     if gagal:
         print("\nkasus yang kena:")
         for g in gagal:
