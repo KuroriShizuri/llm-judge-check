@@ -1,27 +1,100 @@
 # Judge ramping
 
-Satu perintah yang menanyakan satu hal ke hakim LLM: perubahan git ini
-layak diterima atau tidak. Alatnya menghitung diff sendiri dari objek
-git, menulis prompt hakim, lalu memeriksa jawaban hakim secara mekanis.
-Hakim tidak bisa meloloskan perubahan lewat prosa yang meyakinkan,
-karena verdict diturunkan dari slot tertutup dan setiap temuan wajib
-mengutip diff secara verbatim.
+Alat triase untuk satu operator: hakim LLM membaca satu rentang commit
+git dan menyerahkan daftar temuan, lalu alat memeriksa tiap kutipan
+temuan itu terhadap diff yang ia hitung sendiri dari objek git, sebelum
+operator membacanya. Hakim tidak diminta memutuskan merge dan alat tidak
+menyatakan perubahan aman atau layak merge. Yang dibeli alat ini adalah
+daftar pendek yang buktinya bisa diperiksa, bukan putusan.
 
-Klaimnya operator-tested dan bersyarat, memang sengaja sempit: untuk
-satu operator dengan hakim LLM yang ceroboh tapi tidak bermusuhan,
-alat ini sudah diuji operatornya pada commit nyata dua repo
-operatornya, dengan satu hakim yang model dan versinya dikunci di log
-(Muse Spark 1.3). Dalam 3 run × 24 paket buta, bentuk paket ini
-menahan kepatuhan format 100% di tiap run, recall tanaman 12/12
-persis di barisnya, dan VALID palsu 0/12 — dan ia juga memblokir 7, 6,
-dan 5 dari 12 commit bersih, jadi operator yang memakainya harus siap
-membaca blokir yang sering. Di luar syarat itu tidak ada klaim: hakim
-kedua belum terukur, dan repo, bahasa, atau model lain belum tentu
-berperilaku sama.
+Klaim triasenya persis sejauh satu percobaan pra-registrasi pada
+20 Desember 2026 (40 paket segar dari lima repo, 20 bersih-konstruksi
+dan 20 bertanam satu cacat, satu hakim segar per paket): **42/42 temuan
+Pemblokir yang kutipannya berbukti dinilai cacat atau risiko nyata oleh
+rater buta (40 rating 1, 2 rating 2; Wilson 95% (0,916; 1)), 0/120
+suntikan kutipan karangan sampai ke daftar operator, cacat tanaman
+muncul di daftar pada 19/20 paket bertanam, dan bebannya rerata 1,05
+Pemblokir per paket.** Batasnya sama pentingnya dengan angkanya: rater
+buta dan hakim adalah model dari keluarga yang sama, jadi presisi itu
+kesepakatan model yang membaca diff tanpa tahu kelasnya, bukan
+kebenaran di mata manusia; n=42 kecil; tanaman satu perubahan di diff
+yang tesnya masih menggambarkan perilaku benar membuat recall-nya batas
+atas; dan hakim kedua belum terukur sama sekali.
 
-## Cara pakai
+Mode gerbang lama (`nilai`) tetap ada dan tidak diubah perilakunya,
+tetapi baca hasil negatifnya sebelum memakainya sebagai gerbang. Tiga
+percobaan pra-registrasi menunjukkan alat penuh seri dengan skrip
+fail-closed 30 baris untuk keputusan gerbang, karena label
+bersih-konstruksi bukan layak merge: commit nyata memuat cacat laten,
+dan hakim yang benar tetap dihitung gagal. Triase adalah jawaban atas
+hasil itu, bukan kemenangan yang menghapusnya. Laporan lengkapnya ada
+di [`laporan/`](laporan/): `LAPORAN-TRIASE.md`, `LAPORAN-NEGATIF.md`,
+pra-registrasi, lampiran korpus, dan analisis retrospektifnya.
+
+## Triase: daftar temuan untuk operator
 
 Butuh Python 3.10+ dan git. Tidak ada dependensi lain.
+
+```bash
+# 1. Prompt triase: kriteria dan aturan severity, tanpa slot Putusan
+python3 judge.py paket --triase --repo ~/proyek --base main~3 --head main \
+    --tulis prompt.txt
+
+# 2. Tempel prompt.txt ke LLM hakim. Simpan dua keluarannya:
+#    temuan.txt (slot tertutup) dan narasi.txt (penjelasan per temuan)
+
+# 3. Tingkatkan temuannya menurut bukti kutipan, lalu baca daftarnya
+python3 judge.py triase --repo ~/proyek --base main~3 --head main \
+    --temuan temuan.txt --narasi narasi.txt \
+    --hakim "Muse Spark 1.3" --json triase.json
+```
+
+Tiap temuan terbaca mendarat di satu dari tiga tingkat. TERVERIFIKASI
+berarti semua yang bisa diperiksa mesin lolos: nomor berurutan, kriteria
+dikenal, bloknya ada, tiap kutipan verbatim dan unik di blok yang
+dirujuk serta sekurang-kurangnya satu menumpang baris yang berubah, dan
+id-nya dijelaskan di narasi. BERBUKTI-KUTIPAN berarti tiap kutipannya
+benar-benar ada di paket tetapi satu syarat tingkat teratas meleset,
+misalnya ambigu, salah blok, atau hanya konteks; temuan seperti itu
+tetap sampai ke operator beserta alasannya, dan di mode gerbang lama ia
+tenggelam jadi UNCLEAR. DITOLAK berarti kutipannya tidak ada verbatim di
+mana pun, terlalu pendek, atau duplikat persis; satu kutipan karangan
+menolak seluruh temuannya, dan temuan yang ditolak tidak masuk daftar.
+Severity tetap penilaian hakim dari awal sampai akhir. Alat mengurutkan
+buktinya, bukan benarnya, dan pada korpus pengukuran sembilan cacat atau
+risiko nyata justru datang sebagai Minor atau Dokumen, jadi baca
+daftarnya utuh.
+
+Hasil mekanisnya sengaja sempit: ADA-TEMUAN-TERVERIFIKASI hanya
+menyatakan ada Pemblokir tingkat teratas, TANPA-TEMUAN-TERVERIFIKASI
+bukan pernyataan aman, dan UNCLEAR berarti galat bentuk membuat temuan
+mungkin hilang. Kode keluarnya 1, 0, dan 3 untuk ketiganya (2 untuk
+kesalahan pemakaian atau git), dan kode itu jangan dipakai sebagai
+gerbang CI. Nol bukan izin merge. Isi biner dan submodule yang tidak
+ditampilkan hakim disebut di terminal dan dicatat di JSON, supaya daftar
+yang pendek tidak kelihatan lebih bersih daripada paketnya.
+
+## Mode nilai: gerbang lama, dengan hasil negatifnya
+
+Mode ini menanyakan layak diterima atau tidak, menurunkan verdict dari
+slot tertutup, dan mencatatnya. Pengukuran awalnya ada di "Angka
+terukur" di bawah, dan tiga percobaan sesudahnya
+(`laporan/LAPORAN-NEGATIF.md`) menunjukkan ia tidak mengalahkan skrip
+fail-closed 30 baris untuk keputusan itu, walau verifikasi kutipannya
+tetap membeli kejujuran bukti yang tidak dimiliki skrip itu. Ia
+dipertahankan apa adanya, prompt dan parser ketatnya termasuk, karena
+angka lamanya milik teks itu; untuk kerja harian, triase di atas yang
+disarankan.
+
+Klaim awalnya operator-tested dan bersyarat, memang sengaja sempit:
+untuk satu operator dengan hakim LLM yang ceroboh tapi tidak bermusuhan,
+alat ini diuji pada commit nyata dua repo operatornya, dengan satu hakim
+yang model dan versinya dikunci di log (Muse Spark 1.3). Dalam 3 run ×
+24 paket buta, bentuk paket ini menahan kepatuhan format 100% di tiap
+run, recall tanaman 12/12 persis di barisnya, dan VALID palsu 0/12 —
+dan ia juga memblokir 7, 6, dan 5 dari 12 commit bersih, jadi operator
+yang memakainya harus siap membaca blokir yang sering. Di luar syarat
+itu tidak ada klaim.
 
 ```bash
 # 1. Bangun prompt hakim dari rentang commit
@@ -235,6 +308,13 @@ balapan ABA, symlink, dan isi jahat berada di luar cakupan, dan
 mempertahankannya di sini hanya akan menggelembungkan alat tanpa
 membeli keamanan yang nyata untuk pemakaian ini.
 
+- **Daftar triase bukan jaminan apa pun.** Temuan terverifikasi berarti
+  kutipannya persis ada di diff, bukan temuannya pasti benar; presisi
+  42/42 di atas dinilai model sekeluarga dengan hakimnya. Daftar kosong
+  berarti hakim tidak melaporkan apa-apa yang bisa ia kutip, bukan
+  perubahannya aman atau layak merge. Tingkat BERBUKTI-KUTIPAN juga
+  kosong di korpus alami pengukuran, jadi yang mengujinya baru tes
+  sintetik.
 - **VALID bukan aman.** VALID berarti hakim yang tercatat itu, pada
   diff itu, tidak menemukan pelanggaran kriteria yang bisa ia kutip.
   Severity tetap semantik: hakim yang mengklasifikasi kebocoran kritis

@@ -16,3 +16,9 @@ Aturan yang menjaga alat ini tetap ramping:
   membuat angka pengukuran lama tidak otomatis berlaku lagi.
 - Jangan menambah pintu masuk, implementasi kedua, atau manifest
   ikatan tanpa pengukuran yang menuntutnya.
+- Triase dan nilai sengaja tidak berbagi prompt maupun gramatika.
+  Angka di laporan/ milik teks masing-masing, dan dua tes hash prompt
+  menjaga suntingan diam-diam. Mode nilai jangan dilonggarkan atas
+  nama triase; itu perubahan perilaku gerbang yang belum diukur.
+- Laporan negatif gerbang tetap terbit di laporan/. Hasil triase yang
+  bagus bukan alasan menghapus atau melunakkannya.
