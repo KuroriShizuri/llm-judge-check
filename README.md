@@ -1,3 +1,5 @@
+> **Rumah utamanya sekarang [muse-harness](https://github.com/KuroriShizuri/muse-harness).** Alat ini digabungkan ke sana pada 20 Desember 2026 sebagai alat aktifnya, dengan harness lama di arsip advisory dan riwayat keduanya nyambung. Repo ini tinggal sebagai penunjuk pada `80d9607`; perbaikan berikutnya masuk ke muse-harness.
+
 # Judge ramping
 
 Alat triase untuk satu operator: hakim LLM membaca satu rentang commit
