@@ -56,7 +56,7 @@ class TesTingkat(unittest.TestCase):
         for kutipan in ('"+    print(count)"',            # muncul dua kali
                         '"+    hapus_semua_baris()"',     # nyata, blok lain
                         '" def bagi(total, count):"'):   # konteks saja
-            r = urai(f'T1 — [K-CODE-01] [EV-01] Pemblokir kutipan: {kutipan}\n')
+            r = urai(f'T1 — [K-CODE-01] [EV-01] Pemblokir kutipan: {kutipan}\n', "T1: a\n")
             self.assertEqual(r["temuan"][0]["tingkat"], "BERBUKTI-KUTIPAN", kutipan)
             self.assertEqual(r["hasil_mekanis"], "TANPA-TEMUAN-TERVERIFIKASI")
             self.assertTrue(r["temuan"][0]["alasan"])
@@ -71,7 +71,7 @@ class TesTingkat(unittest.TestCase):
             ' kutipan: "+    kirim_ke_penyerang()"\n'), "DITOLAK")
 
     def test_hasil_mekanis_hanya_dari_pemblokir_teratas(self):
-        r = urai('T1 — [K-CODE-01] [EV-01] Minor kutipan: "+    return total / count"\n')
+        r = urai('T1 — [K-CODE-01] [EV-01] Minor kutipan: "+    return total / count"\n', "T1: a\n")
         self.assertEqual(r["temuan"][0]["tingkat"], "TERVERIFIKASI")
         self.assertEqual(r["hasil_mekanis"], "TANPA-TEMUAN-TERVERIFIKASI")
 
@@ -196,6 +196,130 @@ class TesCliTriase(unittest.TestCase):
                      "--narasi", str(narasi), "--hakim", "Model Uji 1",
                      "--json", str(Path(self.tmp.name) / "tidak/ada/hasil.json"))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+
+
+
+class TesEgmTriase(unittest.TestCase):
+    """Tiga reproducer EGM blind 20 Desember 2026."""
+
+    def test_nihil_plus_peringatan_di_luar_slot_bukan_daftar_bersih(self):
+        for baris in ("## Bug kritis", "## Temuan tambahan", "## Critical issue",
+                      "This change deletes user data.",
+                      "Catatan: fungsi ini menghapus semua baris.",
+                      "One more thing to check.", "Selebihnya bagus.",
+                      "**Penting:** lihat baris terakhir",
+                      "- hapus data pengguna", "> fungsi ini berbahaya"):
+            r = urai("Tidak ada temuan.\n" + baris + "\n", "saya periksa\n")
+            self.assertEqual(r["hasil_mekanis"], "UNCLEAR", baris)
+            self.assertTrue(r["galat"], baris)
+
+    def test_penutup_sopan_dan_judul_struktural_tidak_dihukum(self):
+        for baris in ("## Temuan", "## Findings", "Terima kasih.",
+                      "Semoga membantu!", "Berikut hasil peninjauan saya:",
+                      "Here is the review:", "Halo,", "Tentu saja.",
+                      "Silakan beri tahu saya jika ada pertanyaan.",
+                      "Let me know if you have any questions.",
+                      "Thanks very much!", "Selesai."):
+            r = urai("Tidak ada temuan.\n" + baris + "\n", "saya periksa\n")
+            self.assertEqual(r["galat"], [], baris)
+
+class TesCliEgm(TesCliTriase):
+    test_ujung_ke_ujung = None
+    test_json_tidak_bisa_ditulis_kode_dua = None
+    def jalankan(self, temuan, narasi, *ekstra):
+        t = Path(self.tmp.name) / "t.txt"; n = Path(self.tmp.name) / "n.txt"
+        t.write_text(f"Rentang: {self.base}..{self.head}\n" + temuan)
+        n.write_text(narasi)
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        self.ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        return self.cli("triase", "--repo", str(self.repo), "--base", self.base,
+                        "--head", self.head, "--temuan", str(t), "--narasi", str(n),
+                        "--hakim", "Model Uji 1", *ekstra)
+
+    def test_bukti_karangan_disembunyikan_sampai_diminta(self):
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        temuan = f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    kirim_semua_data()"\n'
+        keluar = Path(self.tmp.name) / "hasil.json"
+        r = self.jalankan(temuan, "T1: narasi karangan yang meyakinkan.\n",
+                          "--json", str(keluar))
+        self.assertNotIn("kirim_semua_data", r.stdout)
+        self.assertNotIn("narasi karangan", r.stdout)
+        self.assertIn("tidak ada verbatim", r.stdout)
+        self.assertNotIn("kirim_semua_data", keluar.read_text())
+        r = self.jalankan(temuan, "T1: narasi karangan yang meyakinkan.\n",
+                          "--tampilkan-ditolak")
+        self.assertIn("kirim_semua_data", r.stdout)
+
+    def test_pemblokir_belum_terverifikasi_kode_empat_bukan_nol(self):
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        # kutipan konteks saja: nyata, tapi tidak menumpang baris berubah
+        r = self.jalankan(
+            f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: " def bagi(t, c):"\n',
+            "T1: konteks saja.\n")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("BERBUKTI", r.stdout.upper().replace(" ", "-"))
+
+
+    def test_peringatan_narasi_nihil_dicetak_dan_kutipan_galat_disunting(self):
+        r = self.jalankan("Tidak ada temuan.\n", "Tapi data pengguna hilang, jangan merge!\n")
+        self.assertIn("data pengguna hilang", r.stdout)
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Kritis kutipan: "+    kirim_semua_data()"\n', "T1: x\n")
+        self.assertNotIn("kirim_semua_data", r.stdout)
+        self.assertIn("galat", r.stdout)
+
+    def test_minor_terverifikasi_kode_lima(self):
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Minor kutipan: "+    return t / c"\n', "T1: kecil tapi nyata.\n")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+
+    def test_gabungan_jinak_dan_pagar_kode_berisi(self):
+        for baris in ("Terima kasih, semoga membantu.", "Berikut adalah hasil peninjauan saya:",
+                      "Please let me know if you need anything else.", "Terima  kasih."):
+            self.assertEqual(urai("Tidak ada temuan.\n"+baris+"\n", "x\n")["galat"], [], baris)
+        r = urai("Tidak ada temuan.\n```Bug kritis: menghapus data\n", "x\n")
+        self.assertEqual(r["hasil_mekanis"], "UNCLEAR")
+
+
+    def test_penanda_markdown_dan_galat_tanpa_kutip_tidak_bocor(self):
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        for narasi in ("**T1**: kirim_semua_data() gawat.\n", "- T1: kirim_semua_data()\n",
+                       "Ringkasan: kirim_semua_data() paling gawat.\nT1: x\n"):
+            r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    kirim_semua_data()"\n', narasi)
+            self.assertNotIn("kirim_semua_data", r.stdout, narasi)
+        for baris in (f'T1 — [K-CODE-01] [{ev}] Kritis kutipan: “+    eval(payload)”\n',
+                      f'T1 — [K-CODE-01] [{ev}] Kritis kutipan: eval(payload)\n',
+                      "## Peringatan eval(payload)\n"):
+            r = self.jalankan(baris, "T1: x\n")
+            self.assertNotIn("eval(payload)", r.stdout, baris)
+
+
+    def test_narasi_id_tak_dikenal_dan_kutipan_multi_baris(self):
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Minor kutipan: "+    return t / c"\n',
+                          "T1: kecil.\nT2: KRITIS hapus_semua_baris tanpa cadangan.\n")
+        self.assertIn("KRITIS", r.stdout); self.assertEqual(r.returncode, 3)
+        keluar = Path(self.tmp.name) / "h.json"
+        r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    kirim_rahasia()\\n+    hapus_log()"\n',
+                          "+    kirim_rahasia()\n+    hapus_log()\nT1: x\n", "--json", str(keluar))
+        self.assertNotIn("kirim_rahasia", r.stdout + keluar.read_text())
+        self.assertNotIn("hapus_log", r.stdout + keluar.read_text())
+
+
+    def test_catatan_penutup_sesudah_ditolak_tidak_lenyap(self):
+        bukti = judge.buat_bukti(self.repo, self.base, self.head, None)
+        ev = next(b["id"] for b in bukti if "return t / c" in b["isi"])
+        r = self.jalankan(f'T1 — [K-CODE-01] [{ev}] Pemblokir kutipan: "+    kirim_rahasia()"\n',
+                          "T1: karangan.\n   \nCatatan terakhir: count nol belum dijaga.\n")
+        self.assertIn("count nol belum dijaga", r.stdout); self.assertIn("Ekor segmen temuan ditolak", r.stdout)
+        self.assertNotIn("kirim_rahasia", r.stdout)
 
 
 if __name__ == "__main__":

@@ -11,11 +11,16 @@ Klaim triasenya persis sejauh satu percobaan pra-registrasi pada
 20 Desember 2026 (40 paket segar dari lima repo, 20 bersih-konstruksi
 dan 20 bertanam satu cacat, satu hakim segar per paket): **42/42 temuan
 Pemblokir yang kutipannya berbukti dinilai cacat atau risiko nyata oleh
-rater buta (40 rating 1, 2 rating 2; Wilson 95% (0,916; 1)), 0/120
-suntikan kutipan karangan sampai ke daftar operator, cacat tanaman
+rater buta (40 rating 1, 2 rating 2; Wilson 95% (0,916; 1)). Angka itu
+kesepakatan dengan rater sekeluarga model, bukan presisi terhadap
+kebenaran: rater, hakim, dan pembuat temuan sekeluarga, dan interval
+Wilson tidak menangkap bias rater yang berbagi. Suntikan kutipan
+karangan teruji sintetis 0/120 sampai ke daftar operator, sementara korpus
+alaminya punya satu temuan ditolak yang kutipan multi-barisnya tidak
+ada verbatim, cacat tanaman
 muncul di daftar pada 19/20 paket bertanam, dan bebannya rerata 1,05
 Pemblokir per paket.** Batasnya sama pentingnya dengan angkanya: rater
-buta dan hakim adalah model dari keluarga yang sama, jadi presisi itu
+buta dan hakim adalah model dari keluarga yang sama, jadi angka itu
 kesepakatan model yang membaca diff tanpa tahu kelasnya, bukan
 kebenaran di mata manusia; n=42 kecil; tanaman satu perubahan di diff
 yang tesnya masih menggambarkan perilaku benar membuat recall-nya batas
@@ -26,7 +31,7 @@ tetapi baca hasil negatifnya sebelum memakainya sebagai gerbang. Tiga
 percobaan pra-registrasi menunjukkan alat penuh seri dengan skrip
 fail-closed 30 baris untuk keputusan gerbang, karena label
 bersih-konstruksi bukan layak merge: commit nyata memuat cacat laten,
-dan hakim yang benar tetap dihitung gagal. Triase adalah jawaban atas
+jadi metrik lamanya melebih-lebihkan tingkat positif palsu. Triase adalah jawaban atas
 hasil itu, bukan kemenangan yang menghapusnya. Laporan lengkapnya ada
 di [`laporan/`](laporan/): `LAPORAN-TRIASE.md`, `LAPORAN-NEGATIF.md`,
 pra-registrasi, lampiran korpus, dan analisis retrospektifnya.
@@ -62,15 +67,27 @@ mana pun, terlalu pendek, atau duplikat persis; satu kutipan karangan
 menolak seluruh temuannya, dan temuan yang ditolak tidak masuk daftar.
 Severity tetap penilaian hakim dari awal sampai akhir. Alat mengurutkan
 buktinya, bukan benarnya, dan pada korpus pengukuran sembilan cacat atau
-risiko nyata justru datang sebagai Minor atau Dokumen, jadi baca
-daftarnya utuh.
+risiko nyata justru datang sebagai Minor atau Dokumen, jadi jangan
+mengabaikan temuan di bawah pemblokir dan baca daftarnya utuh.
+Temuan ditolak tidak dicetak kutipan maupun paragraf narasi pertamanya, di terminal
+maupun JSON; yang terlihat hanya id, kriteria dikenal atau tak-dikenal, severity, id blok bukti di JSON, dan jenis alasannya, sampai
+operator meminta `--tampilkan-ditolak`.
 
 Hasil mekanisnya sengaja sempit: ADA-TEMUAN-TERVERIFIKASI hanya
 menyatakan ada Pemblokir tingkat teratas, TANPA-TEMUAN-TERVERIFIKASI
 bukan pernyataan aman, dan UNCLEAR berarti galat bentuk membuat temuan
-mungkin hilang. Kode keluarnya 1, 0, dan 3 untuk ketiganya (2 untuk
-kesalahan pemakaian atau git), dan kode itu jangan dipakai sebagai
-gerbang CI. Nol bukan izin merge. Isi biner dan submodule yang tidak
+mungkin hilang. Kode keluarnya 1 untuk Pemblokir terverifikasi, 4 bila
+daftarnya masih memuat Pemblokir berbukti kutipan yang belum
+terverifikasi, 5 bila daftarnya memuat temuan Minor atau Dokumen,
+3 untuk UNCLEAR, dan 0 hanya bila tidak ada temuan yang masuk daftar operator. Prioritasnya 1 mengalahkan 3, lalu 4, 5, 0; 2 untuk kesalahan pemakaian atau git.
+Narasi hakim di luar temuan dicetak dan tidak dinilai, dengan kutipan ditolak di dalamnya disunting; ekor segmen temuan ditolak dicetak di bawah labelnya sendiri karena alat tidak bisa membedakan catatan penutup dari lanjutan temuan karangan,
+karena peringatan yang barisnya tidak bisa dikutip hidup persis di
+sana; kutipan di dalam galat gramatika disunting seperti temuan
+ditolak. Kode itu jangan dipakai
+sebagai gerbang CI, dan nol bukan izin merge maupun tanda narasinya bersih, karena peringatan narasi tercetak untuk dibaca, bukan dinilai mesin. Baris di luar slot juga
+galat kecuali seluruh barisnya jinak menurut daftar tertutup, jadi
+nihil di slot plus peringatan sebagai judul atau prosa tidak keluar
+sebagai daftar bersih; sebagian penutup sopan yang lazim tetap lolos, dan sisanya jatuh galat yang aman. Isi biner dan submodule yang tidak
 ditampilkan hakim disebut di terminal dan dicatat di JSON, supaya daftar
 yang pendek tidak kelihatan lebih bersih daripada paketnya.
 
@@ -309,7 +326,7 @@ mempertahankannya di sini hanya akan menggelembungkan alat tanpa
 membeli keamanan yang nyata untuk pemakaian ini.
 
 - **Daftar triase bukan jaminan apa pun.** Temuan terverifikasi berarti
-  kutipannya persis ada di diff, bukan temuannya pasti benar; presisi
+  kutipannya persis ada di diff, bukan temuannya pasti benar; kesepakatan
   42/42 di atas dinilai model sekeluarga dengan hakimnya. Daftar kosong
   berarti hakim tidak melaporkan apa-apa yang bisa ia kutip, bukan
   perubahannya aman atau layak merge. Tingkat BERBUKTI-KUTIPAN juga

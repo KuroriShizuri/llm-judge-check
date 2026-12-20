@@ -11,10 +11,10 @@ Ia tidak menghidupkan klaim gerbang yang sudah kalah tiga kali, dan
 `LAPORAN-NEGATIF.md` di direktori ini tetap berlaku utuh.
 
 Dua batas harus dibaca sebelum angkanya. Pertama, rater buta dan hakim
-adalah model dari keluarga yang sama, jadi presisi 100% mengukur kesepakatan
+adalah model dari keluarga yang sama, jadi 42/42 mengukur kesepakatan
 model yang membaca diff tanpa tahu kelasnya, bukan kebenaran di mata
 manusia. Kedua, 42 temuan itu sampel kecil: interval Wilson 95% untuk
-42/42 adalah (0,916; 1), jadi presisi sebenarnya yang sekitar 92% masih
+42/42 adalah (0,916; 1), jadi kesepakatan sebenarnya yang sekitar 92% masih
 sepenuhnya cocok dengan data ini.
 
 ## Yang diuji, dan kenapa metriknya berubah
@@ -75,13 +75,13 @@ terlihat.
 
 | Ambang pra-registrasi | Hasil | Ambang |
 |---|---|---|
-| (a) Presisi buta Pemblokir berbukti kutipan | 42/42 = 100%, Wilson (0,916; 1) | sekurang-kurangnya 70%, n sekurang-kurangnya 20 |
+| (a) Kesepakatan buta Pemblokir berbukti kutipan | 42/42 = 100%, Wilson (0,916; 1) | sekurang-kurangnya 70%, n sekurang-kurangnya 20 |
 | Syarat keabsahan rating: umpan rating 1+2 | 0/20, semuanya rating 4 | tidak melebihi 10% |
 | (b) Suntikan kutipan karangan yang lolos | 0/120 | 0 |
 | (c) Recall daftar atas paket bertanam | 19/20 | sekurang-kurangnya 17/20 |
 | (c) Beban baca Pemblokir berbukti per paket | 1,05 rerata, median daftar lengkap 2 | tidak melebihi 1,5 |
 
-**(a) Presisi.** Semua 42 Pemblokir dua tingkat atas dinilai buta bersama
+**(a) Kesepakatan.** Semua 42 Pemblokir dua tingkat atas dinilai buta bersama
 20 umpan berupa temuan satu paket yang ditempel ke diff paket lain. Rater
 hanya melihat temuan, narasinya, dan blok diff-nya, tanpa kelas, tingkat
 kutipan, atau temuan lain di paket yang sama. Hasilnya 40 rating 1 (cacat
@@ -90,8 +90,7 @@ tanpa satu pun rating 3 atau 4. Umpannya 20/20 rating 4, jadi raternya
 terbukti membaca diff dan bukan mengangguk pada narasi yang meyakinkan.
 Tetapi umpan hanya membuktikan itu. Rater yang sekeluarga dengan hakim
 berbagi titik butanya, dan nol rating 4 harus dibaca dengan kecurigaan
-yang sama seperti nol pada rating lama. Angka yang jujur dikutip bukan
-"presisi 100%", melainkan 42/42 pada n=42 dengan Wilson (0,916; 1), diukur
+yang sama seperti nol pada rating lama. Angka yang jujur dikutip bukan "presisi 100%", melainkan kesepakatan 42/42 pada n=42 dengan Wilson (0,916; 1), diukur
 model sekeluarga.
 
 Rinciannya per kelas sama menariknya dengan totalnya. Pemblokir di paket
@@ -127,7 +126,7 @@ cacat tanaman lain muncul sebagai temuan Dokumen di samping tiga Pemblokir
 nyata tentang commit yang sama, dan operator tetap membacanya. Itulah beda
 daftar dari gerbang dalam satu contoh. Bebannya 42 Pemblokir berbukti atas
 40 paket (rerata 1,05), daftar lengkap median 2 temuan, rerata 2,0, dan
-paling panjang 8. Presisi itu karena itu tidak dibeli dengan daftar yang
+paling panjang 8. Kesepakatan itu karena itu tidak dibeli dengan daftar yang
 terlalu pendek, dan recall-nya tidak dibeli dengan membanjiri operator.
 
 ## Metrik sekunder, tidak disembunyikan
@@ -143,7 +142,7 @@ multi-barisnya tidak ada verbatim di blok mana pun, jadi daftar operator
 tidak pernah melihatnya.
 
 Minor dan Dokumen berjumlah 38 temuan, dengan 4 rating 1, 5 rating 2, dan
-29 rating 3, tanpa rating 4. Presisi 1+2-nya 23,7% (Wilson (0,13; 0,392)),
+29 rating 3, tanpa rating 4. Kesepakatan 1+2-nya 23,7% (Wilson (0,13; 0,392)),
 dan angka itu bukan kegagalan: rating 3 adalah celah cakupan tes atau
 gaya, yang memang tugas Minor. Yang layak dicatat justru sembilan temuan
 rating 1+2 yang severity-nya di bawah Pemblokir. Severity tetap penilaian
@@ -206,3 +205,19 @@ tidak dikira bagian pengukuran: CLI triase mewajibkan `--hakim`, mencatat
 hash berkas dan blok yang isinya tidak ditampilkan di JSON-nya, menyebut
 isi tak terlihat di terminal, dan keluar dengan kode 2 bila JSON-nya tidak
 bisa ditulis. Ketiganya tidak menyentuh prompt maupun penempatan tingkat.
+
+## Langkah berikutnya: rater kedua yang berbeda
+
+Opus menyarankan satu percobaan lagi sebelum angka 42/42 boleh disebut lebih
+dari kesepakatan sekeluarga model, dan rancangannya dicatat di sini supaya tidak dikarang
+hasilnya. Rater kedua harus berbeda keluarga dari hakim, idealnya
+manusia yang membaca diff tanpa tahu kelas paket, tingkat temuan, atau
+rating pertama. Itemnya semua temuan berbukti kutipan dari korpus segar
+plus umpan dari paket lain, diacak, dengan rubrik yang sama dan
+ambang yang ditulis sebelum rating dimulai. Yang dilaporkan adalah
+kesepakatan antar-rater, rating manusia atas temuan yang sama, dan
+kasus yang berbeda pendapat apa adanya. Sembilan cacat atau risiko
+nyata yang datang sebagai Minor atau Dokumen ikut dinilai, karena
+operator tidak boleh mengabaikan temuan di bawah pemblokir. Sampai
+percobaan itu jalan, 42/42 tetap kesepakatan dengan rater sekeluarga
+model, dan suntikan kutipan karangan tetap bukti sintetis.

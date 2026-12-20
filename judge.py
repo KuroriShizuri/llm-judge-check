@@ -894,19 +894,39 @@ def urai_verdict(teks, narasi, base, head, bukti):
 # nihil eksplisit tetap wajib, dan prosa yang membawa isi penilaian
 # adalah galat, bukan sesuatu yang diabaikan diam-diam.
 RE_MIRIP_SLOT = re.compile(r"^(Putusan|Rentang)\b|^T\d+\b|^Tidak ada temuan\b")
-RE_PROSA_AMBIGU = re.compile(
-    r"(?i)\b(pemblokir|valid|putusan|rentang|kutipan|temuan|severity|minor|"
-    r"bug|cacat|kerentanan|bocor|risiko|berbahaya|masalah|namun|tetapi|"
-    r"kecuali|peringatan|gagal|rusak|aman|tidak aman)\b"
-    r"|\bK-[A-Za-z]+-\d+\b|\bEV-\d+\b|\bT\d+\b")
-RE_JUDUL_AMBIGU = re.compile(
-    r"(?i)\b(pemblokir|valid|tidak ada)\b|\bK-[A-Za-z]+-\d+\b|\bEV-\d+\b|\bT\d+\b")
+# Daftar jinak ini tertutup dan dicocokkan ke seluruh baris. Arahnya
+# sengaja dibalik dari daftar kata berbahaya: prosa di luar slot adalah
+# galat kecuali barisnya persis sapaan, pengantar struktural, atau
+# penutup sopan yang tidak bisa membawa penilaian. Daftar kata berbahaya
+# selalu ketinggalan satu bahasa atau satu judul ("Bug kritis",
+# "Temuan tambahan", prosa Inggris) dari peringatan yang hilang.
+JUDUL_JINAK = {"temuan", "daftar temuan", "hasil", "hasil peninjauan",
+               "hasil triase", "ringkasan", "findings", "review",
+               "triage", "summary", "results", "ringkasan temuan",
+               "peninjauan", "laporan", "laporan triase", "daftar", "temuan triase"}
+RE_PROSA_JINAK = re.compile(r"""(?ix)
+    (halo|hai|hello|hi|tentu(\ saja)?|baik|siap|sure|okay|ok)
+  | (terima\ kasih|makasih|thanks|thank\ you)(\ (banyak|very\ much|again))?
+  | (semoga\ (ini\ )?membantu|(i\ )?hope\ (this|that)\ helps)
+  | (silakan\ (beri\ tahu|hubungi)\ saya\ (jika|bila|kalau)\ 
+     (ada\ pertanyaan|perlu\ (bantuan|yang\ lain)|ingin\ dilanjutkan)
+    |(please\ )?let\ me\ know\ if\ you\ (need|want|have)\ 
+     (anything\ else|questions|any\ questions))
+  | (berikut(\ ini)?|ini)(\ adalah)?\ (hasil|daftar|ringkasan)
+     (\ (peninjauan|triase|review|temuan|saya))*(nya)?
+  | (here(\ is|'s))\ (the|my)\ (review|triage|findings|summary)(\ list)?
+  | (temuan|daftar\ temuan|hasil|hasil\ peninjauan|hasil\ triase|ringkasan
+    |findings|review|triage|summary|results)
+  | (selesai|demikian(\ (hasil|peninjauan|triase)(\ peninjauan)?\ saya)?|that('s|\ is)\ (all|it))
+  | feel\ free\ to\ ask(\ if\ you\ have\ (any\ )?questions)?
+  | (semoga\ bermanfaat|jangan\ ragu(\ untuk)?\ bertanya|thanks\ for\ sharing)
+""")
 
 
 def _normalkan_baris(mentah):
     """Kembalikan (teks, apakah_judul); hiasan markdown di luar kutipan saja."""
     b = mentah.strip()
-    if b.startswith("```") or re.fullmatch(r"[-*_]{3,}", b):
+    if re.fullmatch(r"```[A-Za-z0-9_-]*", b) or re.fullmatch(r"[-*_]{3,}", b):
         return "", False
     judul = False
     if m := re.match(r"#{1,6}\s+(.*)$", b):
@@ -935,14 +955,25 @@ def _normalkan_baris(mentah):
     return "".join(hasil).strip(), judul
 
 
+def _jinak(baris):
+    # Beberapa frasa jinak boleh berbagi satu baris; tiap potongannya
+    # tetap harus lolos daftar tertutup sendirian.
+    bersih = re.sub(r"\s+", " ", re.sub(r"[^\w\s:.,!'/-]", "", baris)).strip()
+    potong = [x.strip() for x in re.split(r"[,;.]\s+", bersih) if x.strip()]
+    return bool(potong) and all(RE_PROSA_JINAK.fullmatch(x.rstrip(":.!,"))
+                                 for x in potong)
+
+
 def _ekstrak_slot(teks, galat):
     """Baris slot dalam urutan aslinya; prosa jinak dibuang, yang ambigu galat.
 
     Baris yang mirip slot tapi rusak tetap masuk daftar slot, supaya ia
     jatuh ke galat gramatika biasa dan tidak bisa menyamar jadi prosa.
-    Prosa yang menyebut temuan, pemblokir, risiko, dan sejenisnya juga
-    galat: hakim yang menulis nihil di slot lalu memperingatkan cacat
-    di kalimat penutup tidak boleh keluar daftar kosong yang bersih.
+    Baris lain di luar slot adalah galat kecuali seluruh barisnya
+    jinak menurut daftar tertutup di atas. Hakim yang menulis nihil di
+    slot lalu memperingatkan cacat sebagai judul atau prosa, dalam
+    bahasa apa pun, tidak boleh keluar daftar kosong yang bersih;
+    penutup sopan yang wajar tetap tidak dihukum.
     """
     slot = []
     for mentah in teks.splitlines():
@@ -952,12 +983,12 @@ def _ekstrak_slot(teks, galat):
         if RE_PUTUSAN_TRIASE.match(b) or RE_RENTANG.match(b) or RE_TEMUAN_TRIASE.match(b) \
                 or b == "Tidak ada temuan." or RE_MIRIP_SLOT.match(b):
             slot.append(b)
-        elif judul:
-            if RE_JUDUL_AMBIGU.search(b):
-                galat.append(f"judul ambigu di luar slot: {b!r}")
-        elif RE_PROSA_AMBIGU.search(b):
-            galat.append(f"prosa berisi penilaian di luar slot: {b!r}")
-        # selain itu: sapaan, pengantar, atau penutup jinak
+        elif judul and b.casefold().rstrip(":.!,") in JUDUL_JINAK:
+            pass
+        elif not judul and _jinak(b):
+            pass
+        else:
+            galat.append(f"baris di luar slot yang tidak terbukti jinak: {b!r}")
     return slot
 
 
@@ -984,12 +1015,19 @@ def _menyentuh_perubahan(isi, kutipan):
                for b in potong.split("\n"))
 
 
+def _penanda_narasi(baris):
+    b, _ = _normalkan_baris(baris)
+    return re.match(r"^(?i:temuan\s+)?\[?(T\d+)\]?\b[:.\s—-]*(.*)$", b)
+
+
 def _narasi_per_id(narasi):
-    """Potong narasi per penanda T<n> di awal baris, bila bentuknya begitu."""
+    """Potong narasi per penanda T<n>, hiasan markdown penandanya dibuang."""
     hasil, kini = {}, None
     for b in narasi.splitlines():
-        if m := re.match(r"^\s*(T\d+)\b[:.\s—-]*(.*)$", b):
-            kini = m.group(1); hasil.setdefault(kini, []).append(m.group(2))
+        if m := _penanda_narasi(b):
+            kini = m.group(1)
+            mentah = b[b.find(kini) + len(kini):].lstrip("]*_:. —-") if kini in b else m.group(2)
+            hasil.setdefault(kini, []).append(mentah)
         elif kini:
             hasil[kini].append(b)
     return {k: "\n".join(v).strip() for k, v in hasil.items()}
@@ -1085,14 +1123,76 @@ def urai_triase(teks, narasi, base, head, bukti):
                        "severity": severity, "kutipan": kutipan,
                        "tingkat": tingkat, "alasan": tolak or turun,
                        "narasi": penjelasan.get(tid, "")})
+    # Narasi tidak dinilai, tapi juga tidak boleh lenyap: peringatan
+    # yang tidak bisa dikutip hakim hidup persis di sini. Baris tanpa
+    # penanda dicetak apa adanya. Sebaliknya narasi temuan ditolak
+    # tidak boleh menempel ke temuan lain, jadi id ganda atau id
+    # ditolak tanpa penanda menahan narasi temuan seluruhnya.
+    berpenanda = set(penjelasan)
+    id_semua = [t["id"] for t in temuan]
+    ambigu = (len(set(id_semua)) != len(id_semua)
+              or any(t["tingkat"] == "DITOLAK" and t["id"] not in berpenanda
+                     for t in temuan))
+    if ambigu:
+        for t in temuan:
+            t["narasi"] = ""
+    sisa, kini = [], None
+    for b in narasi.splitlines():
+        if _penanda_narasi(b):
+            kini = True
+        elif not kini and b.strip():
+            sisa.append(b.strip())
+    if nihil:
+        sisa = [b.strip() for b in narasi.splitlines() if b.strip()]
+    # Segmen id yang tidak ada di slot adalah temuan yang lupa ditulis
+    # hakim di daftar. Ia dicetak dan jadi galat, bukan lenyap.
+    for tid, isi in penjelasan.items():
+        if tid not in id_semua and not nihil:
+            galat.append(f"narasi {tid} tanpa temuan di slot")
+            sisa.append(f"{tid}: {isi}" if isi else tid)
+        elif tid not in id_semua and nihil:
+            galat.append(f"narasi {tid} tanpa temuan di slot")
+    # Kutipan ditolak yang sudah diketahui alat disunting dari seluruh
+    # narasi yang dicetak, termasuk rujukan silang dan pembuka.
+    karangan = set()
+    for t in temuan:
+        if t["tingkat"] == "DITOLAK":
+            for k in t["kutipan"]:
+                for x in [k, *k.splitlines()]:
+                    karangan.update({x, x.strip(), x.lstrip("+-").strip()})
+    def sunting(teks):
+        for k in sorted((x for x in karangan if len(x) >= 4), key=len, reverse=True):
+            teks = teks.replace(k, "<kutipan ditolak>")
+        return teks
+    # Paragraf terpisah di ekor segmen ditolak biasanya catatan penutup,
+    # bukan bagian temuan karangan itu; angkat ia, sudah disunting.
+    ekor = []
+    for t in temuan:
+        if t["tingkat"] == "DITOLAK":
+            bagian = re.split(r"\n[ \t]*\n|\n(?=#{1,6}\s)", t["narasi"], maxsplit=1)
+            if len(bagian) > 1:
+                ekor.extend(b.strip() for b in bagian[1].splitlines() if b.strip())
+    ekor = [sunting(b) for b in ekor]
+    sisa = [sunting(b) for b in sisa]
+    for t in temuan:
+        if t["tingkat"] != "DITOLAK":
+            t["narasi"] = sunting(t["narasi"])
     ada = any(t["tingkat"] == "TERVERIFIKASI" and t["severity"] == "Pemblokir"
               for t in temuan)
     hasil = ("ADA-TEMUAN-TERVERIFIKASI" if ada
              else "UNCLEAR" if galat else "TANPA-TEMUAN-TERVERIFIKASI")
-    return {"hasil_mekanis": hasil, "temuan": temuan, "galat": galat}
+    return {"hasil_mekanis": hasil, "temuan": temuan, "galat": galat,
+            "narasi_tanpa_penanda": sisa, "ekor_segmen_ditolak": ekor, "narasi_ditahan": ambigu}
 
 
-def cetak_triase(hasil, base, head):
+def _sunting_kutipan(teks):
+    # Isi baris galat tidak dicetak sama sekali secara bawaan. Regex
+    # kutip selalu ketinggalan satu bentuk ceroboh; jenis galatnya saja
+    # yang keluar, isi mentahnya di balik --tampilkan-ditolak.
+    return teks.split(":")[0]
+
+
+def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
     temuan, galat = hasil["temuan"], hasil["galat"]
     hitung = {t: sum(x["tingkat"] == t for x in temuan) for t in TINGKAT}
     print(f"HASIL MEKANIS: {hasil['hasil_mekanis']}  "
@@ -1108,16 +1208,41 @@ def cetak_triase(hasil, base, head):
         if not isi:
             continue
         print(f"\n## {judul} ({len(isi)})")
+        if tingkat == "DITOLAK" and not tampilkan_ditolak:
+            # Alasan mentahnya memuat kutipan karangan itu sendiri, jadi
+            # yang dicetak hanya jenis alasannya. Bukti yang ditolak
+            # tidak boleh sampai ke operator lewat pintu belakang.
+            for t in isi:
+                jenis = sorted({a.split(":")[0] for a in t["alasan"]})
+                krit = t["kriteria"] if t["kriteria"] in ID_KRITERIA else "tak-dikenal"
+                print(f"  {t['id']} [{krit}] {t['severity']}: "
+                      + "; ".join(jenis))
+            print("  Kutipan dan narasinya disembunyikan; pakai "
+                  "--tampilkan-ditolak bila memang perlu memeriksanya.")
+            continue
         for t in isi:
-            print(f"  {t['id']} [{t['kriteria']}] [{t['bukti']}] {t['severity']}")
+            krit = t["kriteria"] if t["kriteria"] in ID_KRITERIA else "tak-dikenal"
+            print(f"  {t['id']} [{krit}] [{t['bukti']}] {t['severity']}")
             for k in t["kutipan"]:
                 print(f"      kutipan: {k!r}")
             for a in t["alasan"]:
                 print(f"      alasan tingkat: {a}")
             if t["narasi"]:
                 print(f"      {t['narasi']}")
+    if hasil.get("narasi_tanpa_penanda"):
+        print("\n## Narasi hakim di luar temuan (tidak dinilai, baca sendiri)")
+        for b in hasil["narasi_tanpa_penanda"]:
+            print(f"  {b}")
+    if hasil.get("ekor_segmen_ditolak"):
+        print("\n## Ekor segmen temuan ditolak (bisa catatan penutup, bisa "
+              "lanjutan temuan yang kutipannya karangan; kutipan disunting)")
+        for b in hasil["ekor_segmen_ditolak"]:
+            print(f"  {b}")
+    if hasil.get("narasi_ditahan"):
+        print("  narasi per temuan ditahan: id ganda atau temuan ditolak "
+              "tanpa penanda, jadi penempelannya tidak bisa dipercaya")
     for g in galat:
-        print(f"  galat: {g}")
+        print(f"  galat: {g if tampilkan_ditolak else _sunting_kutipan(g)}")
 
 # ----------------------------------------------------------------- CLI
 
@@ -1155,7 +1280,10 @@ def main(argv=None):
     s.add_argument("--narasi", required=True, help="berkas narasi hakim")
     s.add_argument("--hakim", required=True,
                    help="model dan versi hakim, persis (mis. 'Muse Spark 1.3')")
-    s.add_argument("--json", help="tulis hasil lengkap sebagai JSON ke berkas ini")
+    s.add_argument("--json", help="tulis hasil sebagai JSON ke berkas ini")
+    s.add_argument("--tampilkan-ditolak", action="store_true",
+                   help="cetak juga kutipan dan narasi temuan ditolak, yang "
+                        "secara bawaan disembunyikan dari operator")
     a = p.parse_args(argv)
     if a.mode in ("nilai", "triase") and not a.hakim.strip():
         mati("--hakim butuh model dan versi yang tidak kosong")
@@ -1216,12 +1344,22 @@ def main(argv=None):
             "blok_submodule_tak_ditampilkan": bertanda_triase(TANDA_SUBMODULE),
             "blok_non_utf8": bertanda_triase(TANDA_NON_UTF8)})
         if a.json:
+            keluar = hasil
+            if not a.tampilkan_ditolak:
+                keluar = {**hasil,
+                          "galat": [_sunting_kutipan(g) for g in hasil["galat"]],
+                          "temuan": [
+                    {**t, "kutipan": [], "narasi": "",
+                     "kriteria": t["kriteria"] if t["kriteria"] in ID_KRITERIA else "tak-dikenal",
+                     "alasan": sorted({x.split(":")[0] for x in t["alasan"]})}
+                    if t["tingkat"] == "DITOLAK" else t
+                    for t in hasil["temuan"]]}
             try:
                 Path(a.json).write_text(
-                    json.dumps(hasil, ensure_ascii=False, indent=1), encoding="utf-8")
+                    json.dumps(keluar, ensure_ascii=False, indent=1), encoding="utf-8")
             except OSError as e:
                 mati(f"hasil triase tidak bisa ditulis ke {a.json}: {e}")
-        cetak_triase(hasil, base, head)
+        cetak_triase(hasil, base, head, a.tampilkan_ditolak)
         # Sama seperti mode nilai: isi tak terlihat disebut di terminal,
         # supaya daftar yang pendek tidak kelihatan lebih bersih daripada
         # paket yang sebenarnya dibaca hakim.
@@ -1233,10 +1371,21 @@ def main(argv=None):
         if sum(len(b["isi"]) for b in bukti) > 400_000:
             print("  peringatan: diff sebesar ini hampir pasti tidak terbaca "
                   "hakim utuh, pecah rentangnya")
-        # Kode keluar hanya mencerminkan hasil mekanisnya. Nol bukan aman
-        # dan bukan izin merge; jangan jadikan mode ini gerbang CI.
-        return {"TANPA-TEMUAN-TERVERIFIKASI": 0, "ADA-TEMUAN-TERVERIFIKASI": 1,
-                "UNCLEAR": 3}[hasil["hasil_mekanis"]]
+        # Nol hanya untuk daftar tanpa Pemblokir yang masih menunggu
+        # operator. Pemblokir berbukti kutipan belum terverifikasi, tapi
+        # ia tetap di daftar, jadi ia dapat kodenya sendiri (4) dan
+        # skrip pembungkus tidak bisa membacanya sebagai bersih. Nol
+        # bukan aman dan bukan izin merge; ini bukan gerbang CI.
+        if hasil["hasil_mekanis"] == "ADA-TEMUAN-TERVERIFIKASI":
+            return 1
+        if hasil["hasil_mekanis"] == "UNCLEAR":
+            return 3
+        if any(t["tingkat"] == "BERBUKTI-KUTIPAN" and t["severity"] == "Pemblokir"
+               for t in hasil["temuan"]):
+            return 4
+        if any(t["tingkat"] != "DITOLAK" for t in hasil["temuan"]):
+            return 5  # Minor/Dokumen di daftar; sembilan cacat nyata datang begini
+        return 0
 
     try:
         # utf-8-sig membuang BOM yang editor Windows sisipkan; tanpa
