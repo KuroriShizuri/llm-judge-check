@@ -279,10 +279,11 @@ class TesCLI(Dasar):
         v, n = self.tulis_hakim("bagus semua kok\n")
         self.assertEqual(self.nilai(v, n).returncode, 3)
 
-    def test_valid_kode_0_hanya_bila_narasinya_tertampung_temuan_sah(self):
-        # Nihil selalu membawa narasi yang wajib tidak kosong, jadi
-        # ia keluar 6 (menunggu dibaca), bukan 0 senyap. Nol tinggal
-        # untuk VALID yang narasinya hanya penjelasan temuan sahnya.
+    def test_setiap_valid_yang_membawa_narasi_kode_enam(self):
+        # Narasi wajib tidak kosong, jadi VALID dalam praktik selalu 6,
+        # nihil maupun Minor yang rapi. Mesin tidak bisa membedakan
+        # penjelasan temuan sah dari peringatan yang hidup di paragraf
+        # yang sama, dan nol tinggal untuk override tercatat.
         v, n = self.tulis_hakim(f"Putusan: VALID.\n{self.kepala}Tidak ada temuan.\n",
                                 "Diperiksa seluruhnya.\n")
         r = self.nilai(v, n)
@@ -294,7 +295,9 @@ class TesCLI(Dasar):
             f"Putusan: VALID.\n{self.kepala}"
             f'T1 — [K-DOC-02] [{ev}] Minor kutipan: "+    return total / len(xs)"\n',
             "T1: kecil, dokumentasinya saja yang tertinggal.\n")
-        self.assertEqual(self.nilai(v, n).returncode, 0)
+        r = self.nilai(v, n)
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("dokumentasinya saja yang tertinggal", r.stdout)
 
     def test_kesalahan_io_kode_2_bukan_traceback(self):
         # Kode 1 berarti TIDAK VALID; direktori yang belum ada bukan itu.

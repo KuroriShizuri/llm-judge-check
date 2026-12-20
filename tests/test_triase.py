@@ -245,7 +245,12 @@ class TesCliEgm(TesCliTriase):
         r = self.jalankan(temuan, "T1: narasi karangan yang meyakinkan.\n",
                           "--json", str(keluar))
         self.assertNotIn("kirim_semua_data", r.stdout)
-        self.assertNotIn("narasi karangan", r.stdout)
+        # Segmen satu blok tidak bisa dipisahkan dari catatan penutup
+        # yang mungkin ada di dalamnya, jadi sejak EGM atas e7d1607 ia
+        # sampai utuh sudah disunting di bawah label yang mengatakan
+        # itu. Yang tetap disembunyikan adalah kutipannya.
+        self.assertIn("narasi karangan", r.stdout)
+        self.assertIn("tidak bisa dipisahkan", r.stdout)
         self.assertIn("tidak ada verbatim", r.stdout)
         self.assertNotIn("kirim_semua_data", keluar.read_text())
         r = self.jalankan(temuan, "T1: narasi karangan yang meyakinkan.\n",

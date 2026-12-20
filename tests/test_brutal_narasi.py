@@ -14,9 +14,12 @@ bentuk yang kebetulan dicoba hari itu:
    dan karakter kontrol narasi tercetak mentah ke terminal.
 
 Kasus jinaknya sama pentingnya dengan serangannya: kata yang memang
-ada di diff tidak boleh disunting, parafrasa peringatan hakim harus
-tetap sampai ke operator, dan temuan Minor yang rapi tidak boleh
-dihukum hanya karena narasinya ada.
+ada di diff tidak boleh disunting dan parafrasa peringatan hakim harus
+tetap sampai ke operator. Dua ekspektasi di berkas ini berubah sesudah
+EGM blind atas e7d1607, dan alasannya ditulis di tesnya sendiri:
+nama yang lebih panjang sekarang nama yang berbeda, dan setiap VALID
+yang membawa narasi keluar 6. Reproducer EGM itu ada di
+test_egm_narasi.py.
 """
 
 import contextlib
@@ -75,12 +78,17 @@ class TesPenyuntinganPengenal(unittest.TestCase):
         "kirim_semua_\ndata()", "kirim\u00a0semua\u00a0data",
         "kirim_semua_data\u200b()", "(kirim_semua_data)()", "kirim_semua_data()!",
         "kirim.semua.data()", "kirim::semua::data", "_kirim_semua_data",
-        "kirim_semua_data_x", "kirim_semua_data2", "kirimsemuadata",
+        "kirimsemuadata",
         "Kirim_Semua_Data", "kirim_<!--x-->semua_data",
         "kirim_&shy;semua_data", "kirim&#95;semua&#95;data",
         'kirim<span class="x">semua</span>_data', "kirim__semua__data",
         "kirim - semua - data", "kirim\nsemua\ndata",
         "[kirim_semua_data](x)", "KIRIM semua-DATA", "k i r i m_semua_data",
+        # kirim_semua_data_x dan kirim_semua_data2 dulu ada di daftar
+        # ini. EGM menunjukkan harga memasukkannya: pola tanpa batas
+        # kata yang menangkap keduanya juga memotong account_x dan
+        # count_xyz yang sah. Nama yang lebih panjang sekarang nama
+        # yang berbeda, dan tes arah rusaknya ada di test_egm_narasi.py.
         r"kirim_semua_\ndata()", r"kirim\u005fsemua_data",
         "kirim%5Fsemua%5Fdata", "kirim\x1b[31m_semua_data\x1b[0m",
     ]
@@ -317,7 +325,7 @@ class TesCliNarasi(unittest.TestCase):
                 self.assertIn("tanpa temuan di slot", r.stdout)
                 self.assertIn("KRITIS hapus data", r.stdout)  # tetap dicetak
 
-    def test_narasi_di_luar_temuan_sah_kode_enam_yang_rapi_tetap_nol(self):
+    def test_narasi_di_luar_temuan_sah_dan_yang_rapi_sama_sama_kode_enam(self):
         for narasi in ("Data hilang, jangan merge!\nT1: kecil.\n",
                        "T1: kecil.\n\nCatatan: data hilang, jangan merge.\n",
                        "T1: kecil.\n## Penutup\ndata hilang, jangan merge.\n",
@@ -326,8 +334,12 @@ class TesCliNarasi(unittest.TestCase):
                 r = self.nilai(self.verdict(self.minor()), narasi)
                 self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
                 self.assertIn("data hilang", r.stdout.lower())
+        # Yang rapi dulu keluar 0. EGM menunjukkan kerapiannya tidak
+        # bisa dibuktikan mesin: peringatan sebaris di paragraf yang
+        # sama persis berbentuk seperti penjelasan ini.
         r = self.nilai(self.verdict(self.minor()), "T1: kecil tapi nyata.\n")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("T1: kecil tapi nyata.", r.stdout)
 
     def test_override_tetap_nol_tetapi_narasinya_tercetak(self):
         r = self.nilai(self.verdict("Tidak ada temuan.\n"),

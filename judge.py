@@ -18,11 +18,16 @@ menurunkan verdict, dan mencatat satu baris JSONL append-only.
 Kode keluar kedua mode berbagi satu arti untuk narasi: 6 berarti
 hasilnya tidak menahan apa pun di slot, tetapi ada narasi atau temuan
 ditolak yang menunggu dibaca operator, jadi nol tidak pernah
-berdampingan dengan peringatan yang tercetak. Mode nilai: 1 TIDAK
-VALID, 3 UNCLEAR, 6 VALID dengan narasi nihil atau narasi di luar
-temuan sah, 0 VALID yang narasinya hanya penjelasan temuan sahnya
-(atau override tercatat), 2 kesalahan pemakaian/git. Mode triase
-memakai prioritas 1, 3, 4, 5, 6, 0 yang dirinci di README.
+berdampingan dengan peringatan yang tercetak. Mode nilai mencetak
+narasi hakim utuh, tanpa menyaringnya menurut struktur paragraf,
+karena peringatan bisa hidup di paragraf pertama temuan sah, sebaris
+dengan penjelasannya, di bullet tanpa baris kosong, atau di bawah
+judul bold, dan mesin tidak bisa membedakan satu pun dari bentuk itu
+dari penjelasan biasa. Kodenya: 1 TIDAK VALID, 3 UNCLEAR, 6 setiap
+VALID yang membawa narasi (narasi wajib tidak kosong, jadi dalam
+praktik semua VALID, termasuk yang temuannya cuma Minor atau
+Dokumen), 0 hanya override tercatat, 2 kesalahan pemakaian/git.
+Mode triase memakai prioritas 1, 3, 4, 5, 6, 0 yang dirinci di README.
 
 Prompt dan gramatika kedua mode tetap terpisah; yang mereka bagi
 hanya pembacaan struktur narasi dan arti kode 6. `paket --triase`
@@ -57,24 +62,43 @@ VERSI = "judge-ramping 1.1"
 KODE_MENUNGGU_DIBACA = 6
 
 # Karakter kontrol C0/C1 selain tab dan newline, ditambah pengendali
-# arah teks (bidi) dan BOM di tengah teks. ESC bisa membersihkan
-# layar, backspace bisa menimpa teks yang sudah tercetak, dan bidi
-# bisa membalik urutan bacaan satu baris; narasi yang ditempel dari
-# log bisa membawa semuanya tanpa niat jahat. Ini sanitasi terminal
-# saja: JSON tidak disentuh, karena json.dumps sudah meng-escape
-# karakter kontrol menjadi JSON yang sah dan kutipan di dalamnya
-# harus tetap setia pada diff.
+# arah teks (bidi, termasuk penanda kiri-kanan) dan BOM di tengah
+# teks. ESC bisa membersihkan layar, backspace bisa menimpa teks yang
+# sudah tercetak, dan bidi bisa membalik urutan bacaan satu baris;
+# narasi yang ditempel dari log bisa membawa semuanya tanpa niat
+# jahat. Satu-satunya keluaran yang tidak disanitasi adalah prompt
+# mode paket: hakim harus melihat diff apa adanya supaya kutipannya
+# bisa dicocokkan persis, jadi prompt itu bisa membawa karakter
+# kontrol yang memang ada di diff, dan README menyebutkannya.
 RE_KONTROL = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ufeff]")
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f"
+    "\u202a-\u202e\u2066-\u2069\ufeff]")
+# json.dumps hanya meng-escape kontrol C0. DEL, C1, bidi, dan pemisah
+# baris Unicode lolos mentah ke berkas JSON, jadi konsumen yang
+# mencetak bidangnya mewarisi persis masalah terminal yang sama.
+# Karakter itu di-escape menjadi \uXXXX, bukan dibuang: berkasnya
+# tidak membawa karakter mentahnya, tetapi nilai yang dibaca kembali
+# persis sama, jadi kutipan tetap setia pada diff.
+RE_KONTROL_JSON = re.compile(
+    "[\x7f-\x9f\u061c\u200e\u200f\u2028\u2029"
+    "\u202a-\u202e\u2066-\u2069\ufeff]")
 
 
 def _aman_terminal(teks):
     """Teks siap dicetak: karakter kontrol dibuang, tab/newline tinggal."""
-    return RE_KONTROL.sub("", str(teks))
+    teks = str(teks).replace("\u2028", "\n").replace("\u2029", "\n")
+    return RE_KONTROL.sub("", teks)
 
 
 def _cetak(teks=""):
     print(_aman_terminal(teks))
+
+
+def _json_teks(objek, **kw):
+    """JSON tanpa DEL/C1/bidi mentah; nilai yang di-parse tetap setia."""
+    return RE_KONTROL_JSON.sub(
+        lambda m: f"\\u{ord(m.group()):04x}",
+        json.dumps(objek, ensure_ascii=False, **kw))
 
 # Kriteria yang dipertahankan dari rubric_v1.2. K-CONF-01, K-DIFF-01,
 # K-REPRO-01, dan K-AGG-01 dibuang karena mesin yang menopangnya
@@ -849,9 +873,15 @@ def _urai_verdict_penuh(teks, narasi, base, head, bukti):
     temuan terbaca di slot adalah temuan yang lupa ditulis hakim di
     daftar, jadi ia galat seperti di triase — kelas galat ini baru
     sesudah pengukuran lama, dan README menyebutkannya terang-
-    terangan. Narasi nihil dan narasi di luar penjelasan temuan sah
-    dikembalikan apa adanya untuk dicetak, karena peringatan yang
-    barisnya tidak bisa dikutip hakim hidup persis di sana.
+    terangan. Narasinya sendiri dikembalikan utuh untuk dicetak.
+    EGM blind atas e7d1607 menunjukkan saringan sebelumnya — hanya
+    narasi nihil dan narasi di luar paragraf pertama temuan sah —
+    membuat satu baris kosong jadi penentu: peringatan di paragraf
+    pertama temuan Minor yang sah, bullet tanpa baris kosong,
+    peringatan sebaris, dan judul bold semuanya hilang sementara
+    hasilnya keluar VALID kode 0. Tidak ada bentuk struktur yang
+    membedakan peringatan itu dari penjelasan biasa, jadi tidak ada
+    lagi yang disaring di sini.
     """
     galat, temuan = [], []
     per_id = {b["id"]: b for b in bukti}
@@ -863,7 +893,7 @@ def _urai_verdict_penuh(teks, narasi, base, head, bukti):
     if not baris:
         return {"verdict": "UNCLEAR", "putusan": None, "temuan": [],
                 "galat": ["berkas verdict kosong"], "nihil": False,
-                "narasi_luar": [narasi.strip()] if narasi.strip() else []}
+                "narasi": narasi}
     m = RE_PUTUSAN.match(baris[0])
     if m:
         putusan = m.group(1); baris = baris[1:]
@@ -924,40 +954,25 @@ def _urai_verdict_penuh(teks, narasi, base, head, bukti):
 
     if not narasi.strip():
         galat.append("berkas narasi kosong")
+    _, segmen = _segmen_narasi(narasi)
+    id_segmen = {t for t, _ in segmen}
     for t in temuan:
-        if not re.search(rf"\b{t['id']}\b", narasi):
+        # Segmen dikenali dalam bentuk penanda yang wajar (t1, T-1,
+        # Temuan 1), jadi kemunculan id tidak boleh menuntut bentuk
+        # kanonis yang sama sekali lagi di sini.
+        if t["id"] not in id_segmen and not re.search(
+                rf"\b{t['id']}\b", narasi):
             galat.append(f"{t['id']} tidak muncul di narasi")
-    pembuka, segmen = _segmen_narasi(narasi)
     for tid in dict.fromkeys(t for t, _ in segmen):
         if tid not in id_slot:
             galat.append(f"narasi {tid} tanpa temuan di slot")
-    # Narasi yang menunggu dibaca: seluruh narasi nihil (tidak ada
-    # temuan yang bisa menampungnya), pembuka sebelum penanda
-    # pertama, segmen id yang tidak sah atau berulang, dan ekor
-    # terpisah sesudah paragraf pertama temuan sah. Paragraf pertama
-    # temuan sah adalah penjelasan yang memang diminta prompt, jadi
-    # ia tidak dihitung; severity yang salah nilai di dalam paragraf
-    # itu tetap batas desain yang diakui README, bukan sesuatu yang
-    # bisa dibuktikan mesin dari strukturnya.
-    if nihil:
-        narasi_luar = [narasi.strip()] if narasi.strip() else []
-    else:
-        narasi_luar = [pembuka.strip()] if pembuka.strip() else []
-        id_sah, terpakai = {t["id"] for t in temuan}, set()
-        for tid, isi in segmen:
-            if tid not in id_sah or tid in terpakai:
-                narasi_luar.append(f"{tid}: {isi}" if isi else tid)
-                continue
-            terpakai.add(tid)
-            if ekor := _ekor_segmen(isi):
-                narasi_luar.append(ekor)
 
     ada_pemblokir = any(t["severity"] == "Pemblokir" for t in temuan)
     if putusan and putusan != ("TIDAK VALID" if ada_pemblokir else "VALID"):
         galat.append(f"Putusan hakim ({putusan}) tidak cocok dengan turunan temuan")
     verdict = "TIDAK VALID" if ada_pemblokir else "UNCLEAR" if galat else "VALID"
     return {"verdict": verdict, "putusan": putusan, "temuan": temuan,
-            "galat": galat, "nihil": nihil, "narasi_luar": narasi_luar}
+            "galat": galat, "nihil": nihil, "narasi": narasi}
 
 
 def urai_verdict(teks, narasi, base, head, bukti):
@@ -966,12 +981,16 @@ def urai_verdict(teks, narasi, base, head, bukti):
     return h["verdict"], h["putusan"], h["temuan"], h["galat"]
 
 
-def _kode_nilai(verdict, narasi_luar, override=False):
-    """0 tidak pernah senyap: VALID berperingatan narasi keluar 6.
+def _kode_nilai(verdict, narasi, override=False):
+    """Setiap VALID yang membawa narasi keluar 6, tanpa pengecualian.
 
-    Override adalah satu-satunya nol di samping narasi yang
-    tercetak, dan itu memang keputusan operator yang tercatat,
-    bukan keluaran yang kelihatan bersih.
+    Temuan Minor atau Dokumen yang rapi tidak membuat narasinya aman
+    dilewati: severity adalah penilaian hakim, dan peringatan yang
+    salah severity hidup persis di penjelasan temuan itu sendiri.
+    Karena narasi kosong adalah galat, VALID dalam praktik selalu 6.
+    Override tinggal satu-satunya nol di samping narasi yang
+    tercetak, dan itu keputusan operator yang tercatat, bukan
+    keluaran yang kelihatan bersih.
     """
     if override:
         return 0
@@ -979,7 +998,7 @@ def _kode_nilai(verdict, narasi_luar, override=False):
         return 1
     if verdict == "UNCLEAR":
         return 3
-    return KODE_MENUNGGU_DIBACA if narasi_luar else 0
+    return KODE_MENUNGGU_DIBACA if narasi.strip() else 0
 
 
 # Pelonggaran markdown yang terbatas (ablasi: kontrak ketat mengubah
@@ -1110,9 +1129,53 @@ def _menyentuh_perubahan(isi, kutipan):
                for b in potong.split("\n"))
 
 
+def _kupas_pemisah(sisa):
+    """Buang satu pemisah sesudah penanda, jangan pernah isi narasinya.
+
+    Bentuk lamanya lstrip("]*_:. —-"), dan itu memakan tanda minus
+    dan titik desimal di awal isi: "T1: -5" terbaca 5, "T1: .5"
+    terbaca 5 juga. Di sini titik hanya pemisah bila diikuti spasi,
+    dan tanda hubung hanya pemisah bila diikuti spasi atau huruf,
+    jadi -5, -.5, dan .5 semuanya tinggal apa adanya.
+    """
+    s = sisa.lstrip("])}*_`").lstrip(" \t")
+    if not s:
+        return ""
+    c, berikut = s[0], s[1:2]
+    if c in ":—–" or (c == "." and berikut in ("", " ", "\t")) \
+            or (c == "-" and (berikut in ("", " ", "\t") or berikut.isalpha())):
+        return s[1:].lstrip(" \t")
+    return s
+
+
+# Penanda yang wajar ditulis hakim ceroboh, bukan hanya bentuk
+# kanonisnya. EGM menemukan penanda yatim bisa lolos hanya dengan
+# berubah bentuk sedikit, jadi yang dikenali sekarang termasuk
+# huruf kecil, pemisah di antara huruf dan nomornya, kata pengantar
+# dengan atau tanpa T, kurung, pagar, checkbox, dan nol di depan
+# nomor. Ini tetap daftar bentuk, bukan jaminan: penanda yang lebih
+# aneh dari ini tidak dikenali sebagai segmen, dan README mengatakan
+# persis itu alih-alih mengaku semua penanda tertangkap. Yang
+# menutup sisanya adalah pencetakan narasinya sendiri.
+RE_PENANDA = re.compile(r"""^
+    (?:\[[ xX]\]\s*)?
+    (?:
+        (?i:temuan|finding)\s+(?:\#\s*)?(?:[Tt]\s*[-_\#]?\s*)?(\d+)
+      | (?:(?i:id|no|nomor)\.?\s+)?[\[(#]?\s*[Tt](?:\s*[-_\#]\s*|\s+)?(\d+)
+    )
+    (?!\w)(.*)$""", re.X)
+
+
 def _penanda_narasi(baris):
+    """(id kanonis, sisa ternormalkan) bila baris ini membuka segmen."""
     b, _ = _normalkan_baris(baris)
-    return re.match(r"^(?i:temuan\s+)?\[?(T\d+)\]?\b[:.\s—-]*(.*)$", b)
+    b = re.sub(r"^[^\w\[\(#]+", "", b)  # emoji atau simbol di depan
+    m = RE_PENANDA.match(b)
+    if not m or not re.match(r"(?:\s|[:.,;\])—–-]|$)", m.group(3)):
+        return None  # "t1=5" adalah variabel, bukan penanda temuan
+    nomor = m.group(1) or m.group(2)
+    # Nomor raksasa tidak boleh lewat int(); nol di depannya saja dibuang.
+    return f"T{nomor.lstrip('0') or '0'}", _kupas_pemisah(m.group(3))
 
 
 def _segmen_narasi(narasi):
@@ -1125,10 +1188,10 @@ def _segmen_narasi(narasi):
     """
     pembuka, segmen = [], []
     for b in narasi.splitlines():
-        if m := _penanda_narasi(b):
-            kini = m.group(1)
-            mentah = (b[b.find(kini) + len(kini):].lstrip("]*_:. —-")
-                      if kini in b else m.group(2))
+        if tanda := _penanda_narasi(b):
+            kini, sisa = tanda
+            mentah = (_kupas_pemisah(b[b.find(kini) + len(kini):])
+                      if kini in b else sisa)
             segmen.append((kini, [mentah]))
         elif segmen:
             segmen[-1][1].append(b)
@@ -1138,10 +1201,48 @@ def _segmen_narasi(narasi):
             [(t, "\n".join(v).strip()) for t, v in segmen])
 
 
-def _ekor_segmen(isi):
-    """Isi sesudah paragraf pertama satu segmen, atau "" bila tidak ada."""
-    bagian = re.split(r"\n[ \t]*\n|\n(?=#{1,6}\s)", isi, maxsplit=1)
-    return bagian[1].strip() if len(bagian) > 1 else ""
+# Blok baru di dalam satu segmen dikenali dari strukturnya sendiri,
+# dan baris kosong hanya salah satunya. Bullet, nomor, judul markdown,
+# judul bold, kutipan, garis pemisah, kata penutup, dan baris berlabel
+# "Catatan penutup: ..." semuanya membuka blok tanpa perlu baris
+# kosong di depannya.
+RE_BLOK_BARU = re.compile(r"""^\s*(?:
+      \#{1,6}\s
+    | [-*_]{3,}\s*$
+    | [-*+]\s+\S
+    | \d{1,3}[.)]\s+\S
+    | >\s
+    | \*\*[^*\n]+\*\*\s*[:.]?(?:\s|$)
+    | __[^_\n]+__\s*[:.]?(?:\s|$)
+    | (?i:catatan|peringatan|penutup|tambahan|note|warning|closing)\b
+    | [A-Za-z][^:\n]{0,40}:\s+\S
+    )""", re.X)
+
+
+def _pisah_segmen(isi):
+    """Ekor sesudah blok pertama, atau None bila segmennya satu blok.
+
+    None bukan berarti tidak ada apa-apa; None berarti strukturnya
+    tidak memberi tahu di mana penjelasan temuan berhenti. Catatan
+    penutup yang ditulis sebagai baris biasa berikutnya, atau sebaris
+    sesudah titik, mendarat persis di sana. Pemanggil yang mendapat
+    None mencetak segmennya utuh sudah disunting di bawah label yang
+    mengatakan itu, karena satu baris kosong tidak boleh menentukan
+    apakah peringatan sampai ke operator.
+    """
+    blok, batas = [[]], False
+    for b in isi.splitlines():
+        if not b.strip():
+            batas = True
+            continue
+        if blok[-1] and (batas or RE_BLOK_BARU.match(b)):
+            blok.append([])
+        batas = False
+        blok[-1].append(b)
+    blok = [x for x in blok if x]
+    if len(blok) <= 1:
+        return None
+    return "\n\n".join("\n".join(x) for x in blok[1:])
 
 
 # Penyuntingan kutipan ditolak bekerja di level kelas, bukan daftar
@@ -1157,12 +1258,25 @@ def _ekor_segmen(isi):
 #
 # Pengenal hanya dianggap karangan bila ia tidak muncul sebagai token
 # di blok bukti mana pun. Itu yang menjaga narasi tetap terbaca:
-# return, total, count, dan nama fungsi yang memang ada di diff
-# tidak pernah disunting, walau kutipan yang memuatnya ditolak.
-# Kata kunci bahasa tidak disunting, dan kata prosa yang lazim juga
-# tidak, kecuali hakim memakainya sebagai nama panggilan di kutipan.
-# Daftar kata ini bukan batas keamanannya — batasnya adalah bukti —
-# ia hanya menahan penyuntingan berlebih pada komentar dan log.
+# return, total, count, dan nama fungsi yang memang ada di diff tetap
+# tinggal sebagai token yang berdiri sendiri, walau kutipan yang
+# memuatnya ditolak. Kata kunci bahasa tidak disunting, dan kata prosa
+# yang lazim juga tidak, kecuali hakim memakainya sebagai nama
+# panggilan di kutipan. Daftar kata ini bukan batas keamanannya —
+# batasnya adalah bukti — ia hanya menahan penyuntingan berlebih pada
+# komentar dan log.
+#
+# EGM blind atas e7d1607 menemukan suntingan ini bocor dan merusak
+# sekaligus, karena ambang dan batasnya sama-sama salah. Pola pengenal
+# khas dulu tidak dibatasi kata, jadi count_x karangan ikut memotong
+# account_x dan count_xyz yang sah di narasi terverifikasi; sekarang
+# setiap pola dibatasi di kedua ujungnya, dan nama yang lebih panjang
+# diperlakukan sebagai nama yang berbeda, bukan sebutan nama karangan
+# itu. Sebaliknya nama konfigurasi dan perintah pendek dulu gugur di
+# ambang panjangnya, jadi curl, auth, tls, csrf, root, dan 1234 sampai
+# ke operator utuh; sekarang yang menentukan untuk token pendek adalah
+# konteks kodenya di kutipan, bukan panjangnya saja. Angka kedua
+# arahnya diukur atas korpus varian di laporan/ukur_penyuntingan.py.
 _KATA_KUNCI = frozenset("""
     return if else elif for while def class import from as with try
     except finally raise pass break continue and or not in is none
@@ -1184,6 +1298,8 @@ _KATA_PROSA = frozenset("""
     line code change changes dangerous function because when then
     than there here what which while should would could about after
     before under over again only also just more most other some such
+    ini itu dan ada juga lalu saat agar atas bawah lagi saja kini telah
+    masih lebih sangat antara di ke se an on at to of it is be do no
     """.split())
 # Di antara dua huruf inti boleh ada hiasan apa pun yang tidak memuat
 # huruf atau digit sendiri: penanda markdown (* _ ~ `), backslash
@@ -1201,16 +1317,64 @@ _HIASAN_BERHURUF = (r"\x1b\[[0-9;?]*[A-Za-z]|<!--[\s\S]{0,200}?-->"
 _HIASAN = rf"(?:{_HIASAN_BERHURUF}|[^\w]|_){{0,32}}"
 
 
+def _konteks_kode(k, m):
+    """Apakah token pendek ini dipakai sebagai kode di kutipannya?
+
+    Panjang bukan penentu yang baik untuk nama konfigurasi dan
+    perintah: auth, tls, csrf, root, curl, dan DROP semuanya lebih
+    pendek dari ambang lama, dan semuanya persis isi yang tidak boleh
+    sampai ke operator sebagai bukti. Konteksnya yang membedakan
+    mereka dari kata biasa di komentar atau log. Yang dihitung adalah
+    panggilan dan atribut, kunci dan nilai konfigurasi, flag dan path,
+    string yang dikutip utuh, huruf besar semua seperti SQL dan
+    variabel lingkungan, argumen shell atau SQL sesudahnya, dan posisi
+    perintah di awal baris atau sesudah pemisah perintah. Baris
+    komentar tidak memberi posisi perintah, jadi kata pertama sebuah
+    komentar tidak berubah jadi perintah hanya karena letaknya.
+    """
+    awal = k.rfind("\n", 0, m.start()) + 1
+    akhir = k.find("\n", m.end())
+    sebelum = k[awal:m.start()]
+    sesudah = k[m.end():len(k) if akhir == -1 else akhir]
+    token = m.group()
+    if len(token) >= 3 and token.isupper():
+        return True  # DROP, GRANT, variabel lingkungan
+    if re.match(r"\s*\(", sesudah) or sebelum.rstrip().endswith("."):
+        return True  # panggilan atau atribut
+    if re.match(r"\s*[:=]", sesudah):
+        return True  # kunci konfigurasi: auth:, tls=
+    if re.search(r"[:=]\s*[\"'`]?$", sebelum):
+        return True  # nilainya: user: root, password=1234
+    if sebelum and sebelum[-1] in "-/.$@\\":
+        return True  # --auth, /root, $TLS
+    if sesudah and (sesudah[0] in "./" or sesudah.startswith("::")):
+        return True  # evil.example, etc/passwd
+    if sebelum and sebelum[-1] in "\"'`" and sesudah[:1] == sebelum[-1]:
+        return True  # ["curl", ...] atau 'root'
+    if re.match(r"\s+(?:--?[A-Za-z]|\S*://|/|\S+@\S)", sesudah):
+        return True  # argumen shell: curl -s, rm -rf, ssh root@evil
+    if re.match(r"(?i)\s+(?:table|database|from|into|all|user|index|"
+                r"view|schema|column|on)\b", sesudah):
+        return True  # drop table, grant all
+    potong = re.split(r"[;|&`]|\$\(", sebelum)[-1]
+    potong = potong.strip().lstrip("+-").strip().lstrip("$>").strip()
+    if potong.startswith(("#", "//")):
+        return False
+    return not potong or potong.split()[-1].lower() in {
+        "sudo", "xargs", "env", "command", "nohup", "time", "then", "do"}
+
+
 def _pengenal_karangan(kutipan, bukti):
-    """[(inti, khas)] untuk token kutipan ditolak yang tidak ada di bukti.
+    """Inti token kutipan ditolak yang tidak ada di bukti.
 
     Inti adalah token tanpa garis bawah, karena garis bawah sendiri
-    termasuk hiasan yang boleh berubah bentuknya. Khas berarti
-    bentuknya cukup membedakan untuk disunting walau menempel pada
-    huruf lain: bergaris bawah di tengah, berdigit, campuran huruf
-    besar-kecil, atau panjang. Pengenal pendek yang biasa, seperti
-    nama panggilan eval, hanya disunting bila berdiri sendiri,
-    supaya kata lain yang kebetulan memuatnya tidak ikut rusak.
+    termasuk hiasan yang boleh berubah bentuknya. Token yang cukup
+    panjang atau cukup khas bentuknya masuk apa adanya; token pendek
+    masuk bila konteksnya di kutipan adalah konteks kode, dan angka
+    masuk mulai empat digit, atau tiga digit dalam konteks kode,
+    karena kata sandi, port, dan chmod 777 hidup di sana.
+    Kata prosa tetap hanya masuk sebagai nama panggilan, jadi
+    menurunkan ambang ini tidak mengubah komentar jadi daftar suntingan.
     """
     dikenal = {t.casefold() for b in bukti for t in re.findall(r"\w+", b["isi"])}
     dikenal |= {t.casefold() for i in ID_KRITERIA for t in re.findall(r"\w+", i)}
@@ -1219,19 +1383,19 @@ def _pengenal_karangan(kutipan, bukti):
         for m in re.finditer(r"\w+", k):
             token, inti = m.group(), m.group().replace("_", "")
             rendah = token.casefold()
-            if len(inti) < 3 or rendah in dikenal or rendah in _KATA_KUNCI:
+            if len(inti) < 2 or rendah in dikenal or rendah in _KATA_KUNCI:
                 continue
-            if inti.isdigit() and len(inti) < 6:
+            if inti.isdigit() and len(inti) < 3:
                 continue
             panggilan = bool(re.match(r"\s*\(", k[m.end():])) \
                 or k[:m.start()].rstrip().endswith(".")
             if rendah in _KATA_PROSA and not panggilan:
                 continue
             khas = ("_" in token.strip("_") or any(c.isdigit() for c in token)
-                    or len(inti) >= 8
                     or (any(c.islower() for c in token)
                         and any(c.isupper() for c in token[1:])))
-            if not (khas or panggilan or len(inti) >= 5):
+            if not ((inti.isdigit() and len(inti) >= 4) or len(inti) >= 5
+                    or (khas and len(inti) >= 3) or _konteks_kode(k, m)):
                 continue
             # Pengenal raksasa dipotong ke awalannya: pola suntingan
             # untuk token 100 ribu huruf butuh semenit untuk
@@ -1239,34 +1403,78 @@ def _pengenal_karangan(kutipan, bukti):
             # bisa menulisnya. Awalannya tetap disunting, jadi yang
             # tersisa di narasi paling banyak ekor pengulangan itu.
             inti = inti[:128]
-            lama = hasil.get(inti.casefold())
-            hasil[inti.casefold()] = (inti, khas or bool(lama and lama[1]))
-    return sorted(hasil.values(), key=lambda x: len(x[0]), reverse=True)
+            hasil[inti.casefold()] = inti
+    return sorted(hasil.values(), key=len, reverse=True)
+
+
+def _terhubung(teks, awal, akhir):
+    """Apakah cocok ini cuma potongan dari pengenal yang lebih panjang?
+
+    Batas katanya sadar hiasan. Huruf atau digit yang menempel
+    langsung menolak cocoknya, begitu juga huruf di balik penanda
+    markdown atau garis bawah yang menghubungkan, jadi account_x,
+    count_xyz, my_count_x, count_x2, dan ac**count_x semuanya tinggal
+    utuh. Garis bawah dan penanda yang berdiri sendiri tidak menolak,
+    karena _kirim_semua_data, `kirim_semua_data`, dan
+    **kirim_semua_data** memang sebutan nama yang sama.
+    """
+    i = awal - 1
+    while i >= 0 and teks[i] in "*_~`\u200b\ufeff":
+        i -= 1
+    if i >= 0 and teks[i].isalnum() and (teks[awal].isalnum()
+                                         or teks[awal] == "_"):
+        return True
+    i = akhir
+    while i < len(teks) and teks[i] in "*_~`\u200b\ufeff":
+        i += 1
+    return bool(i < len(teks) and teks[i].isalnum()
+                and (teks[akhir - 1].isalnum() or teks[akhir - 1] == "_"))
 
 
 def _penyunting(kutipan, bukti):
     """Fungsi yang menyunting kutipan karangan dan pengenalnya dari teks.
 
     Yang terbukti dari suntingan ini sempit dan labelnya harus
-    mengatakan persis itu: kutipan persisnya dan nama karangan di
-    dalamnya tidak sampai ke operator, dalam hiasan markdown, escape,
-    spasi aneh, huruf besar, maupun potongan baris. Parafrasa tanpa
-    pengenal tetap tercetak, dan memang harus begitu — itu peringatan
-    hakim, bukan bukti, dan menyembunyikannya lebih berbahaya.
-    Salah eja, huruf yang mirip dari alfabet lain, dan pengenal yang
-    juga ada di bukti bisa tetap terlihat.
+    mengatakan persis itu. Kutipan yang tidak ada di paket dan
+    pengenal di dalamnya disunting dalam hiasan markdown, escape,
+    spasi aneh, huruf besar, maupun potongan baris, selama sebutannya
+    berdiri sebagai nama itu sendiri. Nama yang lebih panjang yang
+    kebetulan memuatnya adalah nama yang berbeda dan tinggal, sama
+    seperti baris nyata yang kebetulan ikut di kutipan multi-baris
+    karangan, kata kunci, kata prosa, token sangat pendek tanpa
+    konteks kode, salah eja, dan huruf mirip dari alfabet lain.
+    Parafrasa tanpa pengenal tetap tercetak, dan memang harus begitu:
+    itu peringatan hakim, bukan bukti, dan menyembunyikannya lebih
+    berbahaya.
     """
+    isi_bukti = [b["isi"] for b in bukti]
+
+    def nyata(x):
+        bentuk = {x, x.strip(), x.lstrip("+-").strip()}
+        return any(b and b in isi for b in bentuk for isi in isi_bukti)
+
     persis = set()
     for k in kutipan:
-        for x in [k, *k.splitlines()]:
-            persis.update({x, x.strip(), x.lstrip("+-").strip()})
+        baris = k.splitlines()
+        # Baris nyata di dalam kutipan multi-baris karangan tidak ikut
+        # disunting, dan bentuk utuh kutipannya juga tidak dipakai bila
+        # ia memuat baris seperti itu. Hakim yang menempelkan satu baris
+        # asli ke satu baris karangan tidak boleh membuat baris asli itu
+        # lenyap dari narasi terverifikasi yang mengutipnya dengan benar.
+        if not any(nyata(x) for x in baris if x.strip()):
+            persis.update({k, k.strip()})
+        for x in baris:
+            if x.strip() and not nyata(x):
+                persis.update({x, x.strip(), x.lstrip("+-").strip()})
     persis = sorted((x for x in persis if len(x) >= 4), key=len, reverse=True)
     pengenal = _pengenal_karangan(kutipan, bukti)
     pola = {}
 
     def sunting(teks):
         for k in persis:
-            teks = teks.replace(k, "<kutipan ditolak>")
+            teks = re.sub(re.escape(k), lambda m: m.group()
+                          if _terhubung(m.string, m.start(), m.end())
+                          else "<kutipan ditolak>", teks)
         if not pengenal:
             return teks
         # Saring dulu dengan teks yang hiasannya dibuang: pola satu
@@ -1276,15 +1484,20 @@ def _penyunting(kutipan, bukti):
         # memuat satu pun di antaranya.
         telanjang = re.sub(_HIASAN_BERHURUF, "", teks)
         telanjang = re.sub(r"[^\w]|_", "", telanjang).casefold()
-        for inti, khas in pengenal:
+        for inti in pengenal:
             if inti.casefold() not in telanjang:
                 continue
             if inti not in pola:
-                badan = _HIASAN.join(re.escape(c) for c in inti)
-                if not khas:  # jangan rusak kata lain yang memuat nama ini
-                    badan = rf"(?<![^\W_]){badan}(?![^\W_])"
-                pola[inti] = re.compile(badan, re.IGNORECASE)
-            teks = pola[inti].sub("<pengenal ditolak>", teks)
+                # Akhiran Indonesia yang menempel tetap sebutan nama
+                # yang sama: "authnya mati" tidak boleh lolos hanya
+                # karena batas katanya. Nama lain yang lebih panjang
+                # tetap ditolak _terhubung di bawah.
+                pola[inti] = re.compile(
+                    _HIASAN.join(re.escape(c) for c in inti)
+                    + r"(?:nya|lah|kah)?", re.IGNORECASE)
+            teks = pola[inti].sub(
+                lambda m: m.group() if _terhubung(m.string, m.start(), m.end())
+                else "<pengenal ditolak>", teks)
         return teks
     return sunting
 
@@ -1375,7 +1588,7 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
                     hitung_muncul(blok["isi"], k) == 1 and _menyentuh_perubahan(blok["isi"], k)
                     for k in kutipan):
                 turun.append("tidak ada kutipan yang menumpang baris berubah di blok yang dirujuk")
-        if not re.search(rf"\b{tid}\b", narasi):
+        if tid not in penjelasan and not re.search(rf"\b{tid}\b", narasi):
             turun.append(f"{tid} tidak dijelaskan di narasi")
         tingkat = "DITOLAK" if tolak else "BERBUKTI-KUTIPAN" if turun else "TERVERIFIKASI"
         temuan.append({"id": tid, "kriteria": kriteria, "bukti": ev,
@@ -1385,10 +1598,12 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
     # Narasi tidak dinilai, tapi juga tidak boleh lenyap: peringatan
     # yang tidak bisa dikutip hakim hidup persis di sini. Pembuka,
     # segmen id yang tidak ada di slot, segmen berpenanda berulang,
-    # dan ekor segmen ditolak semuanya diangkat untuk dicetak.
-    # Sebaliknya narasi temuan ditolak tidak boleh menempel ke temuan
-    # lain, jadi id ganda atau id ditolak tanpa penanda menahan
-    # narasi temuan seluruhnya.
+    # dan segmen ditolak semuanya diangkat untuk dicetak, yang
+    # terakhir sebagai ekornya bila strukturnya bisa dipisahkan dan
+    # utuh sudah disunting bila tidak. Sebaliknya narasi temuan
+    # ditolak tidak boleh menempel ke temuan lain, jadi id ganda atau
+    # id ditolak tanpa penanda menahan penempelan narasi seluruhnya,
+    # bukan narasinya sendiri.
     berpenanda = set(penjelasan)
     id_semua = [t["id"] for t in temuan]
     ambigu = (len(set(id_semua)) != len(id_semua)
@@ -1401,7 +1616,7 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
         sisa_blok = [narasi.strip()] if narasi.strip() else []
     else:
         sisa_blok = [pembuka.strip()] if pembuka.strip() else []
-    terpakai, tergalat = set(), set()
+    terpakai, tergalat, utuh_blok = set(), set(), []
     for tid, isi in segmen:
         if tid not in id_semua and tid not in tergalat:
             # Temuan yang lupa ditulis hakim di daftar: dicetak dan
@@ -1414,13 +1629,16 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
             sisa_blok.append(f"{tid}: {isi}" if isi else tid)
         else:
             terpakai.add(tid)
-            if ambigu and (ekor := _ekor_segmen(isi)):
-                # Narasi per temuan ditahan karena penempelannya tidak
-                # bisa dipercaya, tetapi ekornya tidak ikut lenyap:
-                # paragraf pertamanya tetap tersembunyi, catatan
-                # sesudahnya sampai ke operator tanpa ditempelkan ke
-                # temuan mana pun.
-                sisa_blok.append(ekor)
+            if ambigu and isi:
+                # Penempelan narasi per temuan tidak bisa dipercaya,
+                # tetapi isinya tidak ikut lenyap. Ekor yang terpisah
+                # sampai tanpa ditempelkan ke temuan mana pun, dan
+                # segmen yang strukturnya tidak memberi batas dicetak
+                # utuh sudah disunting di bawah labelnya sendiri.
+                if (ekor := _pisah_segmen(isi)) is None:
+                    utuh_blok.append(f"{tid}: {isi}")
+                else:
+                    sisa_blok.append(ekor)
     # Hanya kutipan yang benar-benar tidak ada di paket yang
     # disunting. Temuan duplikat persis juga DITOLAK, tetapi
     # kutipannya nyata, dan menyuntingnya akan merusak narasi temuan
@@ -1431,16 +1649,30 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
                 if not any(k in x["isi"] for x in bukti)]
     sunting = (lambda teks: teks) if tampilkan_ditolak \
         else _penyunting(karangan, bukti)
-    # Paragraf terpisah di ekor segmen ditolak biasanya catatan
-    # penutup, bukan bagian temuan karangan itu; angkat ia, sudah
-    # disunting. Penyuntingan jalan atas bloknya utuh sebelum baris
-    # dipotong, karena nama karangan bisa terpotong baris.
-    ekor_blok = [_ekor_segmen(t["narasi"]) for t in temuan
-                 if t["tingkat"] == "DITOLAK" and _ekor_segmen(t["narasi"])]
+    # Blok sesudah blok pertama segmen ditolak biasanya catatan
+    # penutup, bukan bagian temuan karangan itu, jadi hanya ekornya
+    # yang diangkat bila bullet, judul, label, atau baris kosong
+    # memberi batasnya. Tanpa batas seperti itu tidak ada cara jujur
+    # membuang sebagian segmennya: catatan penutup sebagai baris biasa
+    # berikutnya atau sebaris sesudah titik tidak bisa dibedakan dari
+    # lanjutan temuan karangan, dan membuang semuanya persis lubang
+    # yang ditemukan EGM. Segmen seperti itu dicetak utuh sudah
+    # disunting, dengan label yang mengatakan ia bisa memuat temuan
+    # yang kutipannya karangan. Penyuntingan jalan atas bloknya utuh
+    # sebelum baris dipotong, karena nama karangan bisa terpotong baris.
+    ekor_blok = []
+    for t in temuan:
+        if t["tingkat"] != "DITOLAK" or not t["narasi"]:
+            continue
+        if (ekor := _pisah_segmen(t["narasi"])) is None:
+            utuh_blok.append(f"{t['id']}: {t['narasi']}")
+        else:
+            ekor_blok.append(ekor)
     def baris_tercetak(blok):
         return [b.strip() for x in blok
                 for b in sunting(x).splitlines() if b.strip()]
     sisa, ekor = baris_tercetak(sisa_blok), baris_tercetak(ekor_blok)
+    utuh = baris_tercetak(utuh_blok)
     for t in temuan:
         if t["tingkat"] != "DITOLAK":
             t["narasi"] = sunting(t["narasi"])
@@ -1450,8 +1682,9 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
              else "UNCLEAR" if galat else "TANPA-TEMUAN-TERVERIFIKASI")
     return {"hasil_mekanis": hasil, "temuan": temuan, "galat": galat,
             "narasi_tanpa_penanda": sisa, "ekor_segmen_ditolak": ekor,
+            "segmen_tak_terpisah": utuh,
             "narasi_ditahan": ambigu,
-            "menunggu_dibaca": bool(sisa or ekor or ambigu or any(
+            "menunggu_dibaca": bool(sisa or ekor or utuh or ambigu or any(
                 t["tingkat"] == "DITOLAK" for t in temuan))}
 
 
@@ -1512,7 +1745,8 @@ def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
                 krit = t["kriteria"] if t["kriteria"] in ID_KRITERIA else "tak-dikenal"
                 _cetak(f"  {t['id']} [{krit}] {t['severity']}: "
                       + "; ".join(jenis))
-            _cetak("  Kutipan dan narasinya disembunyikan; pakai "
+            _cetak("  Kutipannya disembunyikan; narasinya hanya sampai "
+                  "sebagai ekor atau segmen tersunting di bawah. Pakai "
                   "--tampilkan-ditolak bila memang perlu memeriksanya.")
             continue
         for t in isi:
@@ -1524,17 +1758,19 @@ def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
                 _cetak(f"      alasan tingkat: {a}")
             if t["narasi"]:
                 _cetak(f"      {t['narasi']}")
-    # Labelnya mengatakan persis yang terbukti, tidak lebih. Kutipan
-    # karangan dan nama pengenal di dalamnya disunting dalam hiasan
-    # apa pun, tetapi parafrasa klaimnya tetap tercetak dengan
-    # sengaja, dan salah eja atau pengenal yang juga ada di bukti
-    # bisa tetap terlihat. Operator tidak boleh mengira teks di
-    # bawah ini bersih dari temuan karangan hanya karena labelnya.
+    # Labelnya mengatakan persis yang terbukti, tidak lebih.
+    # Parafrasa klaimnya tetap tercetak dengan sengaja, dan beberapa
+    # bentuk sebutan memang tinggal karena membuangnya akan merusak
+    # narasi yang sah. Operator tidak boleh mengira teks di bawah ini
+    # bersih dari temuan karangan hanya karena labelnya.
     suntingan = ("tanpa suntingan, karena --tampilkan-ditolak diminta"
                  if tampilkan_ditolak else
-                 "kutipan karangan dan pengenalnya disunting, tetapi "
-                 "parafrasa tanpa pengenal, salah eja, dan pengenal yang "
-                 "juga ada di bukti bisa tetap terlihat")
+                 "kutipan karangan dan pengenalnya disunting bila "
+                 "sebutannya berdiri sebagai nama itu sendiri, tetapi "
+                 "parafrasa tanpa pengenal, salah eja, nama yang lebih "
+                 "panjang, kata kunci dan kata prosa, token sangat "
+                 "pendek tanpa konteks kode, dan pengenal yang juga ada "
+                 "di bukti bisa tetap terlihat")
     if hasil.get("narasi_tanpa_penanda"):
         _cetak(f"\n## Narasi hakim di luar temuan (tidak dinilai, baca "
                f"sendiri; {suntingan})")
@@ -1545,9 +1781,17 @@ def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
                f"bisa lanjutan temuan yang kutipannya karangan; {suntingan})")
         for b in hasil["ekor_segmen_ditolak"]:
             _cetak(f"  {b}")
+    if hasil.get("segmen_tak_terpisah"):
+        _cetak(f"\n## Segmen narasi yang tidak bisa dipisahkan, dicetak "
+               f"utuh (strukturnya tidak memberi batas, jadi teks ini "
+               f"bisa memuat temuan yang kutipannya karangan di samping "
+               f"catatan penutup yang nyata; {suntingan})")
+        for b in hasil["segmen_tak_terpisah"]:
+            _cetak(f"  {b}")
     if hasil.get("narasi_ditahan"):
-        _cetak("  narasi per temuan ditahan: id ganda atau temuan ditolak "
-              "tanpa penanda, jadi penempelannya tidak bisa dipercaya")
+        _cetak("  penempelan narasi per temuan ditahan: id ganda atau "
+              "temuan ditolak tanpa penanda, jadi narasinya dicetak "
+              "tanpa ditempelkan ke temuan mana pun")
     for g in galat:
         _cetak(f"  galat: {g if tampilkan_ditolak else _sunting_kutipan(g)}")
 
@@ -1624,6 +1868,11 @@ def main(argv=None):
             _cetak(f"prompt ditulis ke {a.tulis}: {len(bukti)} blok bukti, "
                   f"{len(prompt)} karakter, rentang {base[:12]}..{head[:12]}")
         else:
+            # Pengecualian sanitasi kontrol, dengan sengaja: prompt ini
+            # harus membawa diff apa adanya supaya kutipan hakim bisa
+            # dicocokkan persis terhadapnya. Operator yang mencetaknya
+            # ke terminal mewarisi karakter kontrol yang memang ada di
+            # diff; --tulis menghindari itu.
             sys.stdout.write(prompt)
         return 0
 
@@ -1665,7 +1914,7 @@ def main(argv=None):
                     for t in hasil["temuan"]]}
             try:
                 Path(a.json).write_text(
-                    json.dumps(keluar, ensure_ascii=False, indent=1), encoding="utf-8")
+                    _json_teks(keluar, indent=1), encoding="utf-8")
             except OSError as e:
                 mati(f"hasil triase tidak bisa ditulis ke {a.json}: {e}")
         cetak_triase(hasil, base, head, a.tampilkan_ditolak)
@@ -1691,8 +1940,8 @@ def main(argv=None):
         mati(f"berkas hakim tidak terbaca sebagai UTF-8: {e}")
     penuh = _urai_verdict_penuh(teks_verdict, teks_narasi, base, head, bukti)
     verdict, putusan = penuh["verdict"], penuh["putusan"]
-    temuan, galat, narasi_luar = penuh["temuan"], penuh["galat"], penuh["narasi_luar"]
-    kode = _kode_nilai(verdict, narasi_luar, bool(a.override))
+    temuan, galat, narasi = penuh["temuan"], penuh["galat"], penuh["narasi"]
+    kode = _kode_nilai(verdict, narasi, bool(a.override))
 
     tes = next((b for b in bukti if b["jenis"] == "tes"), None)
 
@@ -1706,7 +1955,7 @@ def main(argv=None):
         "base": base, "head": head, "hakim": a.hakim,
         "verdict": verdict, "putusan_hakim": putusan,
         "temuan": temuan, "galat": galat, "kode_keluar": kode,
-        "menunggu_dibaca": bool(narasi_luar),
+        "menunggu_dibaca": bool(narasi.strip()),
         "override": a.override.strip() if a.override else None,
         "hasil_akhir": "DITERIMA_OVERRIDE" if a.override else verdict,
         "sha256_verdict": hashlib.sha256(teks_verdict.encode()).hexdigest(),
@@ -1725,7 +1974,7 @@ def main(argv=None):
                 if f.read(1) != b"\n":
                     f.seek(0, 2); f.write(b"\n")
             f.seek(0, 2)
-            f.write((json.dumps(catatan, ensure_ascii=False) + "\n").encode())
+            f.write((_json_teks(catatan) + "\n").encode())
     except OSError as e:
         mati(f"log tidak bisa ditulis ke {a.log}: {e}")
 
@@ -1748,19 +1997,18 @@ def main(argv=None):
         _cetak(f"  {t['id']} [{t['kriteria']}] [{t['bukti']}] {t['severity']}")
     for g in galat:
         _cetak(f"  galat: {g}")
-    if narasi_luar:
-        # Mode nilai dulu tidak mencetak narasi sama sekali, jadi
-        # nihil di slot plus peringatan di narasi keluar VALID kode 0
-        # dan peringatannya tidak pernah terlihat kecuali operator
-        # membuka berkasnya sendiri. Isinya tetap tidak dinilai
-        # mesin; yang berubah hanya ia sampai ke operator, dan
-        # kode 6 membuat skrip pembungkus tidak membacanya bersih.
-        judul = ("Narasi hakim, nihil di slot" if penuh["nihil"]
-                 else "Narasi hakim di luar temuan sah")
-        _cetak(f"\n## {judul} (tidak dinilai, baca sendiri)")
-        for blok in narasi_luar:
-            for b in blok.splitlines():
-                _cetak(f"  {b}" if b.strip() else "")
+    if narasi.strip():
+        # Seluruh narasinya, apa pun verdict dan severity temuannya.
+        # Menyaringnya menurut paragraf sudah dicoba dan gagal di EGM:
+        # peringatan di paragraf pertama temuan Minor yang sah, bullet
+        # tanpa baris kosong, peringatan sebaris, dan judul bold
+        # semuanya hilang di balik VALID kode 0. Isinya tetap tidak
+        # dinilai mesin; yang dijamin di sini hanya ia sampai ke
+        # operator, dan kode 6 membuat skrip pembungkus tidak
+        # membacanya sebagai bersih.
+        _cetak("\n## Narasi hakim utuh (tidak dinilai, baca sendiri)")
+        for b in narasi.rstrip("\n").splitlines():
+            _cetak(f"  {b}" if b.strip() else "")
     if a.override:
         _cetak(f"OVERRIDE operator tercatat: {a.override.strip()}")
     return kode
