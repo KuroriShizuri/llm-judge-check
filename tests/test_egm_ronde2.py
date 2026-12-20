@@ -11,6 +11,13 @@ string sambil merusak userid, kata komentar/string, dan nama
 ber-tanda-hubung, jadi jaminannya dipersempit dan labelnya
 diturunkan persis ke jaminan itu. Tes batas di sini mengunci bahwa
 label itu benar, bukan bahwa suntingannya sempurna.
+
+Ronde 3 membalik satu keputusan di berkas ini, dengan alasannya di
+tesnya sendiri: pemindai komentar dan string dibuang karena ia
+membaca // floor division, selector CSS #, judul markdown, dan
+#define sebagai komentar, dan cakupan suntingannya dipindah ke
+segmen supaya peringatan sah tidak ikut hilang. Reproducer ronde 3
+ada di test_egm_ronde3.py.
 """
 
 import contextlib
@@ -114,10 +121,12 @@ class TesJaminanPenyuntingan(unittest.TestCase):
         kasus = [
             ("+    x = user_id", "userid yang sah tetap terbaca"),
             ("+    x = sesi_aktif", "sesi-aktif yang sah tetap terbaca"),
-            ("+    # data_pembayaran hilang\n+    kirim_semua_data()",
-             "data_pembayaran perlu dijaga"),
-            ('+    pesan = "gagal_pembayaran total"',
-             "gagal_pembayaran dicatat"),
+            # Kata komentar dan string kutipan dulu ada di daftar
+            # ini. Pemindainya dibuang di ronde 3 (lihat di bawah),
+            # jadi perlindungan teks sah yang memakai kata yang sama
+            # sekarang datang dari cakupan segmen, bukan dari tebakan
+            # bahasa: segmen terverifikasi dan berbukti tidak
+            # disunting sama sekali.
             ("+    kirim_semua_data()",
              "pra-kirim_semua_data dan kirim_semua_data-lanjutan sah"),
             ("+    return total / count_x", "my-count_x dan count_x-y sah"),
@@ -131,9 +140,7 @@ class TesJaminanPenyuntingan(unittest.TestCase):
         # fungsi dan string yang bocor di ronde 2.
         for kutipan, nama in (("+    jalan(curl, auth)", "curl"),
                               ('+    os.system("curl x")', "curl"),
-                              ("+    pembayaran()", "pembayaran"),
-                              ('+    pesan = "kirim_semua_data"',
-                               "kirim_semua_data")):
+                              ("+    pembayaran()", "pembayaran")):
             with self.subTest(kutipan=kutipan):
                 self.assertIn(nama, self.sunting([kutipan],
                                                  f"Catatan: {nama} gawat"))
@@ -146,6 +153,16 @@ class TesJaminanPenyuntingan(unittest.TestCase):
             "<kutipan ditolak>")
         self.assertIn("<pengenal ditolak>", self.sunting(
             ["+    kirim_semua_data()"], "kirim-**semua**-data gawat"))
+        # Ronde 3: pengenal khas di string atau komentar kutipan
+        # sekarang ikut pergi di segmen yang disunting, karena
+        # pemindai yang menebak bahasanya juga membaca // floor
+        # division, selector CSS #, judul markdown, dan #define
+        # sebagai komentar. Teks sah yang memakai kata yang sama
+        # dilindungi cakupan segmen, bukan tebakan itu.
+        for kutipan in ('+    pesan = "kirim_semua_data"',
+                        "+    # kirim_semua_data nanti"):
+            self.assertNotIn("kirim_semua_data", self.sunting(
+                [kutipan], "Catatan: kirim_semua_data gawat"))
         # Baris nyata di kutipan multi-baris tidak ikut pergi.
         self.assertIn("return total / count", self.sunting(
             ["+    return total / count\n+    kirim_semua_data()"],

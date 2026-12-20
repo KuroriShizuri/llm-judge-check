@@ -19,7 +19,9 @@ tetap sampai ke operator. Dua ekspektasi di berkas ini berubah sesudah
 EGM blind atas e7d1607, dan alasannya ditulis di tesnya sendiri:
 nama yang lebih panjang sekarang nama yang berbeda, dan setiap VALID
 yang membawa narasi keluar 6. Reproducer EGM itu ada di
-test_egm_narasi.py.
+test_egm_narasi.py. Ronde 3 mengubah dua lagi, juga dengan alasannya
+di tesnya: spasi bukan hiasan, dan segmen terverifikasi tidak
+disunting. Reproducer-nya ada di test_egm_ronde3.py.
 """
 
 import contextlib
@@ -64,26 +66,36 @@ def cetakan(hasil, **k):
 
 
 class TesPenyuntinganPengenal(unittest.TestCase):
-    # 22 varian serangan aslinya, ditambah bentuk sekelas yang tidak
-    # dicoba hari itu. Semuanya satu kelas: huruf inti pengenalnya
-    # sama, hiasan di antaranya bebas.
+    # Varian serangan aslinya yang hiasannya bukan spasi, ditambah
+    # bentuk sekelas yang tidak dicoba hari itu. Semuanya satu kelas:
+    # huruf inti pengenalnya sama, hiasan bukan-spasi di antaranya
+    # bebas sampai batasnya.
     VARIAN = [
         "kirim_semua_data()", "kirim_**semua**_data()", r"kirim\_semua\_data()",
         "kirim_semua_data ()", "KIRIM_SEMUA_DATA()", "kirim-semua-data()",
-        "kirim semua data", "kirim_\u200bsemua_data()", "`kirim_semua_data()`",
+        "kirim_\u200bsemua_data()", "`kirim_semua_data()`",
         "**kirim_semua_data()**", "kirim_*semua*_data()",
         "kirim_~~semua~~_data()", "kirim_<b>semua</b>_data()",
         "kirim_semua_data( )", "kirim_semua_data  ()",
         "fungsi kirim_semua_data", "kirim_semua_data\n()",
-        "kirim_semua_\ndata()", "kirim\u00a0semua\u00a0data",
+        "kirim_semua_\ndata()",
         "kirim_semua_data\u200b()", "(kirim_semua_data)()", "kirim_semua_data()!",
         "kirim.semua.data()", "kirim::semua::data", "_kirim_semua_data",
         "kirimsemuadata",
         "Kirim_Semua_Data", "kirim_<!--x-->semua_data",
         "kirim_&shy;semua_data", "kirim&#95;semua&#95;data",
         'kirim<span class="x">semua</span>_data', "kirim__semua__data",
-        "kirim - semua - data", "kirim\nsemua\ndata",
-        "[kirim_semua_data](x)", "KIRIM semua-DATA", "k i r i m_semua_data",
+        "[kirim_semua_data](x)",
+        # Bentuk ber-spasi dulu ada di daftar ini: "kirim semua
+        # data", NBSP, "kirim - semua - data", newline telanjang,
+        # "KIRIM semua-DATA", huruf renggang. EGM ronde 3 menunjukkan
+        # harga memasukkannya: pola yang menangkapnya juga menelan
+        # frasa sah yang sama katanya, "jangan merge" dan "total /
+        # count" termasuk. Spasi sekarang bukan hiasan, bentuk itu
+        # tinggal di bawah label segmennya, dan tes kedua arahnya ada
+        # di test_egm_ronde3.py. Sambungan baris yang digantung _
+        # atau - tetap pergi, karena prosa terlipat tidak
+        # menggantungkan katanya begitu.
         # kirim_semua_data_x dan kirim_semua_data2 dulu ada di daftar
         # ini. EGM menunjukkan harga memasukkannya: pola tanpa batas
         # kata yang menangkap keduanya juga memotong account_x dan
@@ -105,12 +117,26 @@ class TesPenyuntinganPengenal(unittest.TestCase):
                     self.assertNotIn("kirim", " ".join(
                         x["teks"] for x in hasil["segmen_narasi"]).lower())
 
-    def test_rujukan_silang_temuan_sah_ikut_disunting(self):
+    def test_rujukan_silang_temuan_sah_tidak_disunting(self):
+        # Tes ini dulu menuntut kebalikannya. EGM ronde 3 menunjukkan
+        # harga menuntutnya: suntingan yang sama menghapus "jangan
+        # merge", ZeroDivisionError, dan "seharusnya return None"
+        # dari segmen terverifikasi, hanya karena kata itu kebetulan
+        # ada di kutipan karangan segmen sebelah. Peringatan sah
+        # lebih berharga daripada menyembunyikan rujukan silang, jadi
+        # rujukannya tinggal dan labelnya bilang itu bukan bukti.
         hasil = triase(MINOR + KARANGAN.replace("T1", "T2", 1),
                        "T1: kecil, tapi kirim_**semua**_data jauh lebih gawat.\n"
-                       "T2: x\n")
-        self.assertNotIn("kirim", cetakan(hasil).lower())
-        self.assertIn("jauh lebih gawat", hasil["temuan"][0]["narasi"])
+                       "T2: kirim_semua_data-nya gawat\n")
+        segmen = {x["id"]: x for x in hasil["segmen_narasi"]}
+        self.assertIn("kirim_**semua**_data jauh lebih gawat",
+                      segmen["T1"]["teks"])
+        self.assertFalse(segmen["T1"]["disunting"])
+        self.assertNotIn("kirim", segmen["T2"]["teks"])
+        keluar = cetakan(hasil)
+        self.assertIn("lebih berharga daripada menyembunyikan rujukan "
+                      "silang", keluar)
+        self.assertIn("[T1 — TERVERIFIKASI, tidak disunting]", keluar)
 
     def test_bentuk_nama_lain_dari_pengenal_yang_sama(self):
         # CamelCase di kutipan, snake_case di narasi: inti hurufnya sama.

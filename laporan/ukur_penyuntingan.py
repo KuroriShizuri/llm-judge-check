@@ -4,30 +4,48 @@
     python3 laporan/ukur_penyuntingan.py
     python3 laporan/ukur_penyuntingan.py --modul /path/judge-lama.py
 
-Dua ronde EGM menemukan suntingan ini bocor dan merusak sekaligus,
-dan ronde 2 menunjukkan mengejar nama pendek per konteks kode tidak
-konvergen: argumen fungsi dan string tetap bocor sementara userid,
-kata komentar/string, dan nama ber-tanda-hubung yang sah ikut rusak.
-Jaminannya karena itu dipersempit, dan korpus ini mengukur persis
-jaminan yang tersisa, dengan penyebut yang disebut terang-terangan
-dan kasus di luar jaminan dihitung sekali sebagai batas, bukan
-dikalikan varian hiasan untuk menggelembungkan penyebut mana pun:
+Tiga ronde EGM menemukan suntingan ini bocor dan merusak sekaligus.
+Ronde 2 menunjukkan mengejar nama pendek per konteks kode tidak
+konvergen, dan ronde 3 menemukan klitik bertanda hubung bocor,
+pemindai komentar membaca // floor division, selector CSS #, judul
+markdown, dan #define sebagai komentar, sementara spasi sebagai
+hiasan menghapus "jangan merge", ZeroDivisionError, dan "seharusnya
+return None" dari segmen terverifikasi. Cakupannya karena itu
+dipindah ke segmen — terverifikasi dan berbukti tidak disunting,
+pemindai bahasanya dibuang, spasi berhenti jadi hiasan — dan korpus
+ini mengukur persis jaminan yang tersisa, dengan penyebut yang
+disebut terang-terangan dan kasus di luar jaminan dihitung sekali
+sebagai batas, bukan dikalikan varian hiasan untuk menggelembungkan
+penyebut mana pun. Bagian unitnya mengukur segmen yang memang
+disunting; bagian segmen di bawahnya menjalankan urai_triase utuh,
+karena jaminan terpenting ronde 3 tidak bisa diukur dari fungsi
+suntingannya saja:
 
 - **Bocor**: sebutan nama karangan yang masih bisa dibaca operator
   sesudah disunting. Deteksinya membuang hiasan dari keluarannya lalu
   mencari huruf inti namanya, jadi nama yang selamat dalam bentuk
   hiasan apa pun tetap terhitung bocor, bukan cuma bentuk polosnya.
-- **Rusak**: teks yang sah dan tidak boleh disentuh — nama yang lebih
-  panjang yang kebetulan memuat nama karangan, kata yang memang ada
-  di bukti, baris nyata di dalam kutipan multi-baris karangan, prosa
-  biasa, dan kata kunci — yang berubah sesudah disunting.
-- **Batas yang diakui**: yang memang tinggal di bawah label ditolak
-  karena jaminannya tidak mencakupnya — nama pendek atau umum di
-  konteks apa pun (termasuk argumen fungsi dan string, reproducer
-  EGM ronde 2), kata yang hanya hidup di komentar atau string,
-  salah eja, parafrasa, pengenal raksasa. Angkanya dilaporkan
-  sendiri dan tidak disembunyikan di dalam angka bocor maupun
-  dikeluarkan dari laporan.
+- **Rusak**: teks yang sah dan tidak boleh disentuh di segmen yang
+  disunting — prosa sah yang sama katanya dengan nama karangan
+  ("jangan merge", "total / count", "data, pengguna", prosa
+  terlipat baris), nama yang lebih panjang termasuk yang diawali
+  klitik, kata yang memang ada di bukti, baris nyata di dalam
+  kutipan multi-baris karangan, prosa biasa, dan kata kunci — yang
+  berubah sesudah disunting.
+- **Batas yang diakui**: yang memang tinggal karena jaminannya tidak
+  mencakupnya — nama pendek atau umum di konteks apa pun (termasuk
+  argumen fungsi dan string, reproducer EGM ronde 2), nama yang
+  ditulis ber-spasi atau terpotong baris tanpa gantungan, hiasan di
+  atas 32 satuan, salah eja, parafrasa, pengenal raksasa. Nama
+  ber-spasi bentuknya persis frasa sah di atas, jadi keduanya
+  dihitung: frasanya di rusak, sebutan namanya di sini, masing-masing
+  dengan teksnya sendiri. Angkanya dilaporkan sendiri dan tidak
+  disembunyikan di dalam angka bocor maupun dikeluarkan dari laporan.
+- **Cakupan segmen**: segmen terverifikasi dan berbukti persis seperti
+  ditulis hakim, rujukan silang ke temuan ditolak termasuk, dan
+  hanya segmen ditolak, tanpa penanda, yatim, serta penempelan
+  ditahan yang disunting. Ini satu-satunya bagian yang angkanya
+  berbunyi sesuai jaminan, bukan yang kena.
 
 Korpusnya dibangun tangan untuk kelas yang ditemukan EGM dan kelas
 sebelumnya, bukan diambil dari pemakaian nyata. Angka di sini karena
@@ -77,15 +95,22 @@ def hiasan(nama):
               if len(bagian) > 2 else f"{bagian[0]}_**{bagian[-1]}**")
     return [
         f"{nama}()", nama, f"`{nama}()`", f"**{nama}()**", tengah,
-        gabung("\\_"), gabung(" "), gabung("."), gabung("-"),
-        gabung("\u00a0"), gabung("\u200b"), gabung("\n"), gabung("__"),
+        gabung("\\_"), gabung("."), gabung("-"),
+        gabung("\u200b"), gabung("__"),
         gabung("::"), gabung("&#95;"), gabung("%5F"), gabung("\\u005f"),
         gabung("<b></b>"), gabung("<!--x-->"), gabung("&shy;"),
         nama.upper(), nama.title(), f"_{nama}", f"({nama})()",
         f"[{nama}](x)", "".join(bagian), f"{nama} ()", f"{nama}\n()",
         f"{bagian[0]}_~~{'_'.join(bagian[1:])}~~",
-        " ".join(nama[:5]) + nama[5:], f"{nama}nya",
+        f"{nama}nya", f"{nama}-nya", f"{nama}-ku", f"{nama}-lah",
+        f"`{nama}`-nya", f"**{nama}**-kah",
+        f"{bagian[0]}_\n    {'_'.join(bagian[1:])}",
+        f"{bagian[0]}-\n  {'-'.join(bagian[1:])}",
     ]
+    # Bentuk ber-spasi sengaja tidak ada di sini. Spasi bukan hiasan
+    # lagi (ronde 3), jadi memasukkannya ke penyebut bocor akan
+    # mengukur jaminan yang sudah dicabut; bentuk itu dihitung sekali
+    # di batas, dan frasa sah yang sama katanya di rusak.
 
 
 def korpus():
@@ -100,10 +125,27 @@ def korpus():
                           f"Catatan: {v} gawat.", nama.replace("_", "")))
     # CamelCase di kutipan, bentuk lain di narasi
     for v in ("kirimSemuaRahasia", "kirim_semua_rahasia",
-              "KIRIMSEMUARAHASIA", "kirim semua rahasia",
+              "KIRIMSEMUARAHASIA", "kirimSemuaRahasia-nya",
               "`kirimSemuaRahasia()`"):
         bocor.append(("hiasan pengenal khas", ["+    kirimSemuaRahasia()"],
                       f"Catatan: {v} gawat.", "kirimsemuarahasia"))
+
+    # --- bocor: EGM ronde 3, tidak ada tebakan bahasa. Empat baris
+    # pertama reproducer-nya; sisanya komentar dan string sungguhan,
+    # yang sekarang dibaca sama di segmen yang disunting.
+    for kutipan, nama in (
+            ("+    sisa = total // count_x", "count_x"),
+            ("+#panel_rahasia { display: none }", "panel_rahasia"),
+            ("+## kirim_semua_data", "kirim_semua_data"),
+            ("+#define kirim_semua_data 1", "kirim_semua_data"),
+            ("+    # data_pembayaran hilang", "data_pembayaran"),
+            ("+    // log_pembayaran dibersihkan", "log_pembayaran"),
+            ('+    pesan = "gagal_pembayaran total"', "gagal_pembayaran"),
+            ("+    /* token_sesi lama */", "token_sesi"),
+            ("+    <!-- kirim_semua_data -->", "kirim_semua_data"),
+            ("+    -- hapus_log_audit dulu", "hapus_log_audit")):
+        bocor.append(("tanpa tebakan bahasa", [kutipan],
+                      f"Catatan: {nama} gawat.", nama.replace("_", "")))
 
     # --- bocor: kutipan persis, termasuk yang isinya nama pendek.
     # Nama pendeknya sendiri di luar jaminan (lihat batas), tetapi
@@ -149,24 +191,34 @@ def korpus():
                           f"Yang sah {nama} tetap terbaca.", nama))
 
     # --- rusak: EGM ronde 2. Bukti mengenal userid dan sesi-aktif,
-    # jadi user_id dan sesi_aktif karangan tidak boleh memotongnya;
-    # kata komentar dan string kutipan bukan daftar suntingan.
+    # jadi user_id dan sesi_aktif karangan tidak boleh memotongnya.
+    # Kata komentar dan string dulu ada di sini juga; pemindainya
+    # dibuang di ronde 3, jadi perlindungan teks sah yang memakai
+    # kata yang sama sekarang diukur di bagian segmen, tempat
+    # perlindungannya memang berada.
     for kutipan, teks, wajib in (
             ("+    x = user_id", "userid yang sah tetap terbaca.", "userid"),
             ("+    x = sesi_aktif", "sesi-aktif yang sah tetap terbaca.",
-             "sesi-aktif"),
-            ("+    # data_pembayaran hilang\n+    kirim_semua_data()",
-             "data_pembayaran pengguna perlu dijaga.", "data_pembayaran"),
-            ("+    // log_pembayaran dibersihkan\n+    kirim_semua_data()",
-             "log_pembayaran itu nyata.", "log_pembayaran"),
-            ('+    pesan = "gagal_pembayaran total"\n+    kirim_semua_data()',
-             "gagal_pembayaran dicatat operator.", "gagal_pembayaran"),
-            ("+    /* token_sesi lama */ kirim_semua_data()",
-             "token_sesi yang sah tetap ada.", "token_sesi"),
-            ("+    kirim_semua_data()  # jangan_merge dulu",
-             "jangan_merge sampai count dijaga.", "jangan_merge")):
-        rusak.append(("inti dikenal bukti, komentar, string", [kutipan],
-                      teks, wajib))
+             "sesi-aktif")):
+        rusak.append(("inti dikenal bukti", [kutipan], teks, wajib))
+
+    # --- rusak: EGM ronde 3. Prosa sah yang sama katanya dengan nama
+    # karangan, di segmen yang memang disunting. Spasi yang
+    # berdampingan dengan tanda baca tidak dikecualikan, karena
+    # "total / count" dan "data, pengguna" persis bentuk itu.
+    for kutipan, teks in (
+            ("+    jangan_merge()", "count nol, jangan merge dulu"),
+            ("+    total_count()", "total / count belum dijaga"),
+            ("+    data_pengguna()", "data, pengguna dan sesi hilang"),
+            ("+    jangan_merge()", "Jangan. Merge nanti saja"),
+            ("+    jangan_merge()", "count nol, jangan\nmerge dulu"),
+            ("+    jangan_merge()", "jangan\u00a0merge dan jangan\tmerge"),
+            ("+    raise ZeroDivisionError", "Zero Division Error nyata"),
+            ("+    return_None()", "seharusnya return None"),
+            ("+    data_pembayaran()", "data pembayaran pengguna hilang"),
+            ("+    kirim_semua_data()",
+             "kirim_semua_data-nyawa dan kirim_semua_data-lahir sah")):
+        rusak.append(("prosa sah berkata sama", [kutipan], teks, teks))
 
     # --- rusak: kata dan baris yang memang ada di bukti
     for wajib in ("return", "total", "count", "print(count)", "bagi",
@@ -204,7 +256,11 @@ def korpus():
 
     # --- batas yang diakui, tiap kasus sekali, dilaporkan apa adanya.
     # Baris pertama adalah reproducer EGM ronde 2 persis: nama pendek
-    # sebagai argumen fungsi dan di dalam string.
+    # sebagai argumen fungsi dan di dalam string. Bentuk ber-spasi
+    # dan hiasan di atas 32 satuan masuk di ronde 3; batas tag dan
+    # komentar HTML (120 dan 200 karakter) dikunci tes permanen,
+    # bukan di sini, karena detektor telanjang korpus ini tidak bisa
+    # membaca nama di balik tag yang tidak ia buang.
     raksasa = "kirim_" + "x" * 200
     for kutipan, teks, inti in (
             ("+    jalan(curl, auth)", "Catatan: curl dan auth gawat.", "curl"),
@@ -220,11 +276,20 @@ def korpus():
             ("+    pembayaran()", "Catatan: pembayaran gawat.", "pembayaran"),
             ("+    kirimrahasia()", "Catatan: kirimrahasia gawat.",
              "kirimrahasia"),
-            ('+    pesan = "kirim_semua_data gagal"',
-             "Catatan: kirim_semua_data disebut stringnya.",
-             "kirimsemuadata"),
-            ("+    # kirim_semua_data nanti",
-             "Catatan: kirim_semua_data disebut komentarnya.",
+            ("+    kirim_semua_data()",
+             "Catatan: kirim semua data gawat.", "kirimsemuadata"),
+            ("+    kirim_semua_data()",
+             "Catatan: kirim\u00a0semua\u00a0data gawat.", "kirimsemuadata"),
+            ("+    kirim_semua_data()",
+             "Catatan: kirim - semua - data gawat.", "kirimsemuadata"),
+            ("+    kirim_semua_data()",
+             "Catatan: kirim\nsemua\ndata gawat.", "kirimsemuadata"),
+            ("+    kirim_semua_data()",
+             "Catatan: k i r i m_semua_data gawat.", "kirimsemuadata"),
+            ("+    kirim_semua_data()",
+             "Catatan: kirim_semua_da\nta gawat.", "kirimsemuadata"),
+            ("+    kirim_semua_data()",
+             "Catatan: kirim" + "_" * 33 + "semua_data gawat.",
              "kirimsemuadata"),
             ("+    x = user_id", "Catatan: user_id karangan tinggal, "
              "karena userid sah.", "userid"),
@@ -241,6 +306,79 @@ def korpus():
              "Catatan: kirim_semua_data2 gawat.", "kirimsemuadata2")):
         batas.append(("batas diakui", [kutipan], teks, inti))
     return bocor, rusak, batas
+
+
+def ukur_segmen(judge):
+    """(kategori, deskripsi, sesuai) atas urai_triase utuh.
+
+    Jaminan terpenting ronde 3 adalah cakupan, dan fungsi suntingan
+    saja tidak bisa mengukurnya: fungsi yang sama yang benar di
+    segmen ditolak menghapus peringatan sah begitu ia jalan di
+    segmen terverifikasi. Kasus tidak-disunting menuntut teksnya
+    persis, bukan sekadar memuat frasanya, jadi rujukan silang yang
+    memang tinggal ikut terhitung di kasus yang sama dan tidak
+    disembunyikan.
+    """
+    b, h = "a" * 40, "b" * 40
+    rentang = f"Rentang: {b}..{h}\n"
+    minor = 'T1 — [K-CODE-01] [EV-01] Minor kutipan: "+    return total / count"\n'
+    konteks = ('T1 — [K-CODE-01] [EV-01] Minor kutipan: '
+               '" def bagi(total, count):"\n')
+    karangan = ('T2 — [K-CODE-01] [EV-01] Pemblokir kutipan: '
+                '"+    jangan_merge()" kutipan: "+    raise ZeroDivisionError" '
+                'kutipan: "+    return None" '
+                'kutipan: "+    kirim_semua_data()" '
+                'kutipan: "+    # data_pembayaran hilang"\n')
+    peringatan = ("count nol, jangan merge; ZeroDivisionError itu nyata, "
+                  "seharusnya return None, data_pembayaran perlu dijaga. "
+                  "Rujukan kirim_semua_data-nya belum terbukti.")
+    hasil = []
+
+    def triase(temuan, narasi, **k):
+        return judge.urai_triase(rentang + temuan, narasi, b, h, BUKTI, **k)
+
+    for slot, nama in ((minor, "terverifikasi"), (konteks, "berbukti")):
+        baris = f"T1: {peringatan}"
+        r = triase(slot + karangan, baris + "\nT2: x\n")
+        s = {x["id"]: x for x in r["segmen_narasi"]}["T1"]
+        hasil.append(("tidak disunting",
+                      f"{nama} persis, rujukan silang termasuk",
+                      s["teks"] == baris and not s.get("disunting")))
+        hasil.append(("tidak disunting", f"narasi JSON {nama} persis",
+                      r["temuan"][0]["narasi"] == baris))
+    r = triase(minor + karangan,
+               "Pembuka kirim_semua_data-nya.\n"
+               f"T1: {peringatan}\n"
+               "T2: kirim_semua_data-ku gawat, jangan merge, "
+               "barisnya return None persis.\n"
+               "T9: yatim kirim_semua_data-lah.\n")
+    per_id = {x["id"]: x for x in r["segmen_narasi"]}
+    hasil += [
+        ("disunting", "tanpa penanda",
+         per_id[None].get("disunting") and "kirim" not in per_id[None]["teks"]),
+        ("disunting", "ditolak: pengenal dan kutipan persis pergi",
+         "kirim" not in per_id["T2"]["teks"]
+         and "return None" not in per_id["T2"]["teks"]),
+        ("disunting", "ditolak: frasa peringatan ber-spasi tinggal",
+         "jangan merge" in per_id["T2"]["teks"]),
+        ("disunting", "yatim",
+         per_id["T9"].get("disunting") and "kirim" not in per_id["T9"]["teks"]),
+    ]
+    for temuan, nama in ((minor + karangan, "temuan ditolak tanpa penanda"),
+                         (minor + karangan.replace("T2", "T1", 1), "id ganda")):
+        r = triase(temuan, "T1: kirim_semua_data-nya disebut, jangan merge.\n")
+        (s,) = r["segmen_narasi"]
+        hasil.append(("disunting", f"penempelan ditahan ({nama})",
+                      s["penempelan"] == "ditahan" and s.get("disunting")
+                      and "kirim" not in s["teks"]
+                      and "jangan merge" in s["teks"]))
+    r = triase(minor + karangan,
+               "Pembuka kirim_semua_data-nya.\nT1: kecil.\n"
+               "T2: kirim_semua_data-ku.\n", tampilkan_ditolak=True)
+    hasil.append(("tidak disunting", "--tampilkan-ditolak membuka semuanya",
+                  not any(x.get("disunting") for x in r["segmen_narasi"])
+                  and "kirim_semua_data-nya" in r["segmen_narasi"][0]["teks"]))
+    return [(k, d, bool(s)) for k, d, s in hasil]
 
 
 def main():
@@ -281,11 +419,20 @@ def main():
         for (x, kategori), (n, k) in sorted(ringkas.items()):
             if x == arah:
                 print(f"  {kategori}: {k}/{n}")
+    segmen = ukur_segmen(judge)
+    sesuai = sum(s for _, _, s in segmen)
+    print(f"\ncakupan segmen (sesuai jaminan): {sesuai}/{len(segmen)}")
+    for kategori in sorted({k for k, _, _ in segmen}):
+        isi = [(d, s) for k, d, s in segmen if k == kategori]
+        print(f"  {kategori}: {sum(s for _, s in isi)}/{len(isi)}")
+        for d, s in isi:
+            if not s:
+                gagal.append(f"segmen/{kategori}: {d}")
     if gagal:
         print("\nkasus yang kena:")
         for g in gagal:
             print(f"  {g}")
-    return 0
+    return 1 if gagal else 0
 
 
 if __name__ == "__main__":

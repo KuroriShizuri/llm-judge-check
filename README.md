@@ -65,7 +65,9 @@ Tiap temuan terbaca mendarat di satu dari tiga tingkat. TERVERIFIKASI
 berarti semua yang bisa diperiksa mesin lolos: nomor berurutan, kriteria
 dikenal, bloknya ada, tiap kutipan verbatim dan unik di blok yang
 dirujuk serta sekurang-kurangnya satu menumpang baris yang berubah, dan
-id-nya dijelaskan di narasi. BERBUKTI-KUTIPAN berarti tiap kutipannya
+id-nya hadir di narasi, sebagai penanda segmen atau sebutan id;
+alat tidak memeriksa apakah id itu benar-benar dijelaskan.
+BERBUKTI-KUTIPAN berarti tiap kutipannya
 benar-benar ada di paket tetapi satu syarat tingkat teratas meleset,
 misalnya ambigu, salah blok, atau hanya konteks; temuan seperti itu
 tetap sampai ke operator beserta alasannya, dan di mode gerbang lama ia
@@ -81,7 +83,7 @@ operator meminta `--tampilkan-ditolak`; yang terlihat dari temuannya
 hanya id, kriteria dikenal atau tak-dikenal, severity, id blok bukti
 di JSON, dan jenis alasannya. Narasinya perkara lain, karena catatan
 yang nyata bisa hidup di segmen yang sama, di blok mana pun. Triase
-karena itu mencetak semua segmen narasi utuh sesudah disunting, dalam
+karena itu mencetak semua segmen narasi utuh, dalam
 urutan aslinya dan dengan label tingkat atau penempelannya —
 pembuka tanpa penanda, TERVERIFIKASI, BERBUKTI-KUTIPAN, DITOLAK,
 segmen tanpa temuan di slot, dan penempelan yang ditahan — seperti
@@ -96,53 +98,101 @@ sebagai 23. Harga jujurnya disebut labelnya: penjelasan temuan yang
 kutipannya karangan ikut tercetak sebagai teks tersunting di bawah
 label ditolak, dan teks itu bukan bukti.
 
-Suntingannya sendiri dipersempit ke jaminan yang bisa dipertahankan
-tanpa merusak narasi yang sah, dan jaminannya persis dua hal.
-Pertama, kutipan persis yang bukan baris nyata di bukti disunting,
-termasuk baris-barisnya sendiri yang sekurang-kurangnya empat
-karakter, supaya satu kurung tutup tidak menyunting semua kurung. Kedua, pengenal khas dari kode
-kutipan itu — garis bawah di tengah, CamelCase, atau campuran huruf
-dan digit, inti 5–128 karakter — yang tidak dikenal bukti dalam
-inti ternormalkan yang sama, disunting dalam hiasan markdown,
-escape, tag HTML, spasi aneh, huruf besar, akhiran `-nya`, maupun
-potongan baris, selama sebutannya berdiri sebagai nama itu sendiri
-menurut batas kata yang memuat tanda hubung. Bukti yang dibaca dalam
-inti yang sama itu penting: `userid` atau `sesi-aktif` yang nyata
-membuat `user_id` dan `sesi_aktif` karangan tidak disunting, karena
-pola yang menangkap yang karangan pasti ikut memotong yang sah, dan
-`pra-kirim_semua_data` adalah nama yang berbeda dari
-`kirim_semua_data`. Kata yang hanya hidup di komentar atau string
-kutipan juga tidak masuk daftar suntingan; pemindainya sederhana
-(`#`, `//`, `--`, `/* */`, `<!-- -->`, string satu baris), bukan
-parser bahasa mana pun, jadi bentuk yang lebih aneh dari itu bisa
-meleset ke dua arah.
+Suntingannya dipersempit ke segmennya dulu, baru ke bentuk namanya,
+karena review buta ronde 3 menunjukkan cakupan narasi utuh menghapus
+peringatan sah: "jangan merge" hilang dari segmen terverifikasi hanya
+karena `jangan_merge` ada di kutipan karangan segmen sebelah, begitu
+juga `ZeroDivisionError` dan "seharusnya return None" yang sah.
+Segmen TERVERIFIKASI dan BERBUKTI-KUTIPAN yang penempelannya pasti
+karena itu tidak disunting pengenal maupun kutipan persisnya sama
+sekali. Peringatan sah di dalamnya lebih berharga daripada
+menyembunyikan rujukan silang ke temuan ditolak, jadi nama atau baris
+karangan boleh tetap terlihat di sana sebagai rujukan hakim, bukan
+bukti, dan label keluarannya bilang persis itu. Penyuntingan hanya
+jalan di segmen ditolak, tanpa penanda, tanpa temuan di slot, dan yang
+penempelannya ditahan — yang terakhir itu disunting walau slot
+ber-id-nya terverifikasi, karena segmennya sendiri tidak dipastikan
+milik slot itu.
 
-Di luar jaminan itu teksnya tinggal, dan label keluarannya
-mengatakan persis itu: nama pendek atau umum seperti `curl`, `auth`,
-`tls`, `root`, `DROP`, `1234`, dan `pembayaran` bisa tetap terlihat
-di bawah label ditolak di konteks apa pun, termasuk sebagai argumen
-fungsi dan di dalam string. Parafrasa tanpa pengenal tercetak dengan
-sengaja — itu peringatan hakim, bukan bukti, dan menyembunyikannya
-lebih berbahaya — sementara salah eja, huruf mirip dari alfabet
-lain, nama yang lebih panjang, nama ber-tanda-hubung di dalam
-kutipannya, dan pengenal di atas 128 karakter inti juga tinggal;
-kutipan persisnya tetap pergi sebagai kutipan. Dua ronde review
-menunjukkan arah sebaliknya tidak konvergen: setiap konteks kode
-baru untuk nama pendek membuka kebocoran di konteks berikutnya
-sambil merusak teks sah, karena nama pendek dan kata umum memang
-tidak bisa dibedakan dari prosa oleh mesin yang tidak memahami
-bahasanya. Korpus yang dibangun tangan di
-`laporan/ukur_penyuntingan.py`, sekarang termasuk reproducer ronde
-2, mengukur jaminan yang tersisa itu apa adanya: 0/140 bocor di
-dalam jaminan (129 varian hiasan pengenal khas, 11 kutipan persis),
-0/49 teks sah rusak, dan 20/20 kasus batas memang tinggal, tiap
-kasus batas dihitung sekali dan tidak dikalikan varian hiasan untuk
-menggelembungkan penyebut mana pun. Angka lama 0/423 tidak dipakai
-lagi, karena penyebutnya sebagian besar varian nama pendek yang
-jaminannya sudah dicabut. Ini perilaku atas varian yang kami bangun,
-bukan tingkat bocor di lapangan, dan tidak ada klaim lapangan di
-sini. Kutipan nyata yang ditolak karena duplikat, atau yang
-berdampingan dengan satu kutipan karangan, juga tidak disunting.
+Di segmen yang memang disunting, jaminannya persis dua hal. Pertama,
+kutipan persis yang bukan baris nyata di bukti disunting, termasuk
+baris-barisnya sendiri yang sekurang-kurangnya empat karakter, supaya
+satu kurung tutup tidak menyunting semua kurung. Kedua, pengenal khas
+dari kutipan itu — garis bawah di tengah, CamelCase, atau campuran
+huruf dan digit, inti 5–128 karakter — yang tidak dikenal bukti dalam
+inti ternormalkan yang sama, disunting dalam hiasan markdown, escape,
+tag HTML, zero-width, huruf besar, klitik Indonesia yang menempel
+maupun bertanda hubung (`-nya`, `-ku`, `-mu`, `-lah`, `-kah`, `-pun`,
+termasuk sesudah penutup markdown atau kurung), maupun sambungan baris yang
+digantung garis bawah atau tanda hubung, selama sebutannya berdiri
+sebagai nama itu sendiri menurut batas kata yang memuat tanda hubung.
+Bukti yang dibaca dalam inti yang sama itu penting: `userid` atau
+`sesi-aktif` yang nyata membuat `user_id` dan `sesi_aktif` karangan
+tidak disunting, karena pola yang menangkap yang karangan pasti ikut
+memotong yang sah, dan `pra-kirim_semua_data` serta
+`kirim_semua_data-nyawa` adalah nama yang berbeda dari
+`kirim_semua_data`. Kutipannya tidak dipindai komentar dan stringnya
+lagi. Pemindai itu menebak bahasa dari tanda baca, dan ronde 3
+menemukan tebakannya salah di tempat yang wajar: `//` floor division
+Python, selector CSS `#panel`, judul markdown, dan `#define` semuanya
+terbaca komentar. Harganya disebut apa adanya: pengenal khas yang
+hanya hidup di komentar atau string kutipan karangan sekarang ikut
+masuk daftar suntingan segmen yang disunting, sementara peringatan
+yang memakai kata yang sama di segmen terverifikasi atau berbukti
+tidak ikut hilang, karena segmen itu memang tidak disunting.
+
+Spasi juga bukan hiasan. Spasi biasa di antara huruf inti bisa
+menelan frasa, dan membatasinya ke spasi yang berdampingan dengan
+tanda baca tidak menolong, karena "total / count", "data, pengguna",
+dan "Jangan. Merge" semuanya frasa sah yang bentuknya persis nama
+ber-garis-bawah yang diganti pemisahnya. Batasnya karena itu tegas:
+tidak ada spasi Unicode yang telanjang — spasi biasa, tab, NBSP,
+newline — di antara dua huruf inti. Pengecualiannya cuma dua, dan
+keduanya tidak bisa berbentuk frasa: sambungan baris yang digantung
+`_` atau `-` tepat sebelum newline beserta indentasinya, karena prosa
+yang terlipat baris tidak menggantungkan katanya begitu, dan spasi di
+dalam tag atau komentar HTML, yang ikut satuan tagnya. Nama yang ditulis ber-spasi seperti
+"kirim semua data", berhuruf renggang, atau terpotong baris tanpa
+gantungan karena itu tinggal. Mesin yang tidak bisa membedakan
+sebutan nama dari frasa yang sama katanya harus memilih, dan yang
+dipilih di sini adalah frasanya. Hiasannya juga berbatas,
+dan batasnya diungkap alih-alih dihapus: paling banyak 32 satuan di
+antara dua huruf inti, dengan komentar HTML ber-isi sampai 200
+karakter dan tag HTML sampai 120 karakter sesudah namanya dihitung
+satu satuan. Pola tanpa batas atas alternasi yang tumpang tindih itu
+bisa meledak backtracking-nya pada narasi besar yang penuh tanda baca,
+dan tag tanpa batas bisa menelan perbandingan kode yang panjang, jadi
+hiasan yang lebih panjang dari batasnya tinggal.
+
+Di luar jaminan itu teksnya tinggal, dan label keluarannya mengatakan
+persis itu: nama pendek atau umum seperti `curl`, `auth`, `tls`,
+`root`, `DROP`, `1234`, dan `pembayaran` bisa tetap terlihat di bawah
+label ditolak di konteks apa pun, termasuk sebagai argumen fungsi dan
+di dalam string. Parafrasa tanpa pengenal tercetak dengan sengaja —
+itu peringatan hakim, bukan bukti, dan menyembunyikannya lebih
+berbahaya — sementara salah eja, huruf mirip dari alfabet lain, nama
+yang lebih panjang, nama ber-tanda-hubung di dalam kutipannya, dan
+pengenal di atas 128 karakter inti juga tinggal; kutipan persisnya
+tetap pergi sebagai kutipan di segmen yang disunting. Tiga ronde
+review menunjukkan arah sebaliknya tidak konvergen: setiap konteks
+kode baru untuk nama pendek, tanda komentar baru, dan pemisah baru
+membuka kebocoran di konteks berikutnya sambil merusak teks sah.
+Korpus yang dibangun tangan di `laporan/ukur_penyuntingan.py`, sekarang
+termasuk reproducer ronde 3 dan prosa sah yang sama katanya, mengukur
+jaminan yang tersisa itu apa adanya: 0/162 bocor di segmen yang
+disunting (141 varian hiasan pengenal khas termasuk klitik bertanda
+hubung, 10 tanpa tebakan bahasa, 11 kutipan persis), 0/54 teks sah
+rusak, 25/25 kasus batas memang tinggal, dan 11/11 kasus cakupan
+segmen sesuai jaminan atas `urai_triase` utuh, dengan segmen
+terverifikasi dan berbukti persis seperti ditulis hakim. Tiap kasus
+batas dihitung sekali dan tidak dikalikan varian hiasan untuk
+menggelembungkan penyebut mana pun, dan bentuk ber-spasi yang
+jaminannya dicabut tidak lagi ada di penyebut bocor. Angka lama 0/423
+dan 0/140 tidak dipakai lagi karena alasan yang sama. Ini perilaku
+atas varian yang kami bangun, bukan tingkat bocor di lapangan, dan
+tidak ada klaim lapangan di sini. Kutipan nyata yang ditolak karena
+duplikat, atau yang berdampingan dengan satu kutipan karangan, juga
+tidak disunting.
 
 Hasil mekanisnya sengaja sempit: ADA-TEMUAN-TERVERIFIKASI hanya
 menyatakan ada Pemblokir tingkat teratas, TANPA-TEMUAN-TERVERIFIKASI
@@ -171,7 +221,9 @@ ditolak. Kalau id ganda atau temuan ditolak tanpa penanda membuat
 penempelan narasi per temuan tidak bisa dipercaya, yang ditahan hanya
 penempelannya di JSON; segmennya tetap dicetak utuh dengan label yang
 mengatakan penempelannya tidak dipastikan. Isi galat gramatika tidak
-dicetak secara bawaan, hanya jenis galatnya. Pagar kode yang membawa
+dicetak secara bawaan, hanya jenis galatnya; `--tampilkan-ditolak`
+membuka isi penuh galat itu juga, bukan cuma kutipan ditolaknya, dan
+bantuan CLI-nya mengatakan begitu. Pagar kode yang membawa
 teks apa pun di barisnya sendiri adalah galat, termasuk tag bahasa
 yang sebenarnya jinak, karena pagar bertuliskan Bug dulu tertelan sebagai tag
 bahasa; pagar kosong tetap hiasan dan isinya dinilai baris per baris.
@@ -215,7 +267,7 @@ tag bahasa di pagarnya kini jatuh UNCLEAR; itu perubahan bentuk
 sesudah pengukuran, dan tidak ada angka baru yang diklaim karenanya.
 JSON triase ikut berubah bentuknya: tiga bidang narasi lama diganti
 satu `segmen_narasi` yang memuat semua segmen beserta id, tingkat,
-penempelan, label, dan teks tersuntingnya.
+penempelan, apakah ia disunting, label, dan teksnya.
 
 ## Mode nilai: gerbang lama, dengan hasil negatifnya
 
@@ -526,12 +578,16 @@ membeli keamanan yang nyata untuk pemakaian ini.
 - **Narasi yang dicetak bukan narasi yang dinilai, dan suntingan bukan
   penyaringan.** Alat tidak membaca prosa hakim untuk memutuskan apa
   pun, jadi peringatan hanya berguna bila operator membacanya.
-  Suntingan triase hanya menjamin kutipan persis yang bukan baris
-  nyata dan pengenal khas yang tidak dikenal bukti, atas korpus yang
-  dibangun tangan; nama pendek atau umum, parafrasa, salah eja, nama
-  yang lebih panjang, dan pengenal raksasa tetap terlihat di bawah
-  label ditolak, dan semua segmen dicetak utuh tersunting. Teks di
-  bawah label itu belum tentu bersih, dan memang bukan itu klaimnya.
+  Suntingan triase hanya jalan di segmen ditolak, tanpa penanda,
+  yatim, dan penempelan ditahan, dan di sana ia hanya menjamin kutipan
+  persis yang bukan baris nyata dan pengenal khas yang tidak dikenal
+  bukti dalam hiasan tanpa spasi telanjang yang berbatas, atas korpus yang dibangun
+  tangan. Segmen terverifikasi dan berbukti tidak disunting sama
+  sekali, jadi rujukan silang ke temuan karangan boleh tetap terlihat
+  di sana; nama pendek atau umum, nama ber-spasi, parafrasa, salah
+  eja, nama yang lebih panjang, dan pengenal raksasa tetap terlihat
+  di bawah label ditolak. Semua segmen dicetak utuh, teks di bawah
+  label mana pun belum tentu bersih, dan memang bukan itu klaimnya.
 - **Versi hakim dikunci di log, dan itu penting.** Angka di atas milik
   satu model pada satu waktu (Muse Spark 1.3, tercatat di tiap baris
   log). Ganti model atau naik versi, angka itu tidak ikut pindah

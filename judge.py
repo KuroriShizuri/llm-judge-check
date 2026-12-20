@@ -1205,107 +1205,95 @@ def _segmen_narasi(narasi):
     return rapikan(pembuka), [(t, rapikan(v)) for t, v in segmen]
 
 
-# Penyuntingan kutipan ditolak sengaja dipersempit ke jaminan yang
-# bisa dipertahankan tanpa merusak narasi yang sah. Dua ronde EGM
-# menunjukkan arah sebaliknya tidak konvergen: setiap konteks kode
-# baru yang ditambahkan untuk menangkap nama pendek seperti curl
-# dan auth membuka kebocoran di konteks berikutnya (argumen fungsi,
-# string) sambil merusak teks sah di tempat lain, karena nama pendek
-# dan kata umum memang tidak bisa dibedakan dari prosa oleh mesin
-# yang tidak memahami bahasanya. Yang dijamin sekarang cuma dua hal,
-# dan label keluarannya mengatakan persis itu:
+# Penyuntingan kutipan ditolak dipersempit dua kali, dan EGM ronde 3
+# mempersempit cakupannya sekali lagi — kali ini ke segmennya, bukan
+# ke bentuk namanya. Suntingan hanya jalan di segmen yang ditolak,
+# tanpa penanda, yatim, dan yang penempelannya ditahan. Segmen
+# TERVERIFIKASI dan BERBUKTI-KUTIPAN yang penempelannya pasti tidak
+# pernah disunting pengenal maupun kutipan persisnya, karena ronde 3
+# menunjukkan harganya persis: "jangan merge" hilang karena
+# jangan_merge ada di kutipan karangan segmen sebelah, begitu juga
+# ZeroDivisionError dan "seharusnya return None" yang sah. Peringatan
+# sah di segmen berbukti lebih berharga daripada menyembunyikan
+# rujukan silang ke temuan ditolak, jadi nama karangan boleh tetap
+# terlihat di sana sebagai rujukan dan labelnya bilang begitu. Itu
+# keputusan, bukan lubang.
+#
+# Di segmen yang memang disunting, jaminannya cuma dua hal, dan label
+# keluarannya mengatakan persis itu:
 #
 # 1. Kutipan persis yang bukan baris nyata di bukti disunting,
-#    termasuk baris-barisnya sendiri.
-# 2. Pengenal khas dari kode kutipan itu — ber-garis-bawah di tengah,
+#    termasuk baris-barisnya sendiri yang sekurang-kurangnya empat
+#    karakter.
+# 2. Pengenal khas dari kutipan itu — ber-garis-bawah di tengah,
 #    CamelCase, atau campuran huruf dan digit, inti 5 sampai 128
 #    karakter — yang tidak dikenal bukti dalam inti ternormalkan
-#    yang sama, disunting dalam hiasan markdown, escape, spasi aneh,
-#    huruf besar, maupun potongan baris, selama sebutannya berdiri
-#    sebagai nama itu sendiri menurut batas kata yang memuat tanda
-#    hubung.
+#    yang sama, disunting dalam hiasan markdown, escape, tag HTML,
+#    zero-width, huruf besar, klitik Indonesia yang menempel maupun
+#    bertanda hubung (-nya, -ku, -mu, -lah, -kah, -pun, termasuk
+#    sesudah penutup markdown atau kurung), maupun sambungan baris
+#    yang digantung
+#    garis bawah atau tanda hubung, selama sebutannya berdiri sebagai
+#    nama itu sendiri menurut batas kata yang memuat tanda hubung.
 #
-# Di luar itu teksnya tinggal, di bawah label temuan ditolak: nama
-# pendek atau umum di konteks apa pun, kata yang hanya hidup di
-# komentar atau string kutipan, parafrasa, salah eja, huruf mirip
-# dari alfabet lain, nama yang lebih panjang, dan pengenal raksasa.
-# Itu bukan lubang yang menunggu bentuk berikutnya; itu batas
-# klaimnya, dan operator membaca segmennya sebagai teks yang
+# Kutipannya tidak lagi dipindai komentar dan stringnya. Pemindai itu
+# menebak bahasa dari tanda baca, dan ronde 3 menemukan tebakannya
+# salah di tempat yang wajar: // floor division Python, selector CSS
+# #panel, judul markdown, dan #define semuanya terbaca komentar,
+# jadi nama karangannya bocor utuh. Tidak ada daftar tanda yang benar
+# untuk semua bahasa, jadi tebakannya dibuang, bukan ditambah.
+# Harganya disebut apa adanya: pengenal khas yang hanya hidup di
+# komentar atau string kutipan karangan sekarang ikut masuk daftar
+# suntingan segmen yang disunting. Peringatan yang memakai kata yang
+# sama di segmen terverifikasi atau berbukti tidak ikut hilang,
+# karena segmen itu memang tidak disunting.
+#
+# Spasi juga bukan hiasan lagi. Spasi biasa di antara huruf inti bisa
+# menelan frasa, dan membatasinya ke spasi yang berdampingan dengan
+# tanda baca tidak menolong: "total / count", "data, pengguna", dan
+# "Jangan. Merge" semuanya frasa sah yang bentuknya persis nama
+# ber-garis-bawah yang diganti pemisahnya. Batas yang bisa
+# dipertahankan karena itu tegas: tidak ada spasi Unicode yang
+# telanjang — spasi biasa, tab, NBSP, newline — di antara dua huruf
+# inti. Pengecualiannya cuma dua, dan keduanya tidak bisa berbentuk
+# frasa: sambungan baris yang digantung _ atau - tepat sebelum
+# newline beserta indentasinya, karena prosa yang terlipat baris
+# tidak menggantungkan katanya begitu, dan spasi di dalam tag atau
+# komentar HTML, yang ikut satuan tagnya. Nama yang ditulis ber-spasi ("kirim semua data"), berhuruf
+# renggang, atau terpotong baris tanpa gantungan karena itu tinggal,
+# di bawah label segmennya. Mesin yang tidak bisa membedakan sebutan
+# nama dari frasa yang sama katanya harus memilih, dan yang dipilih
+# di sini adalah frasanya.
+#
+# Di luar itu teksnya tinggal juga: nama pendek atau umum di konteks
+# apa pun, parafrasa, salah eja, huruf mirip dari alfabet lain, nama
+# yang lebih panjang, nama ber-tanda-hubung di dalam kutipannya, dan
+# pengenal raksasa. Dua ronde sebelumnya menunjukkan arah sebaliknya
+# tidak konvergen — setiap konteks kode baru untuk nama pendek
+# membuka kebocoran di konteks berikutnya sambil merusak teks sah —
+# jadi ini batas klaimnya, bukan lubang yang menunggu bentuk
+# berikutnya. Operator membaca segmen tersunting sebagai teks yang
 # kutipannya tidak terbukti, bukan sebagai bukti.
 
-# Di antara dua huruf inti boleh ada hiasan apa pun yang tidak memuat
-# huruf atau digit sendiri: penanda markdown (* _ ~ `), backslash
-# escape, tanda hubung dan titik, spasi biasa maupun NBSP dan
-# zero-width, newline beserta indentasinya. Tag HTML dan entitas
-# disebut sendiri karena keduanya memuat huruf, begitu juga escape
-# harfiah yang tersalin dari kutipan (\n, \u005f) dan pengodean
-# persen. Batas 32 satuan menahan pola ini dari narasi yang sangat
-# besar.
+# Di antara dua huruf inti boleh ada paling banyak 32 satuan hiasan.
+# Satu satuan adalah tanda baca atau simbol bukan-spasi (penanda
+# markdown * _ ~ `, backslash, tanda hubung, titik, zero-width),
+# sambungan baris bergantungan _ atau -, atau satu bentuk berhuruf:
+# escape ANSI, komentar HTML ber-isi sampai 200 karakter, tag HTML
+# sampai 120 karakter sesudah namanya, entitas, escape harfiah yang
+# tersalin dari kutipan (\n, \u005f), atau pengodean persen.
+# Batasnya tidak dihapus, karena pola tanpa batas atas alternasi yang
+# tumpang tindih ini bisa meledak backtracking-nya pada narasi besar
+# yang penuh tanda baca, dan tag tanpa batas bisa menelan perbandingan
+# kode yang panjang. Batas itu karena itu diungkap di label dan
+# README: hiasan yang lebih panjang dari itu tinggal.
 _HIASAN_BERHURUF = (r"\x1b\[[0-9;?]*[A-Za-z]|<!--[\s\S]{0,200}?-->"
                     r"|</?[A-Za-z][^>\n]{0,120}>"
                     r"|&(?:[A-Za-z]+|#\d+|#x[0-9A-Fa-f]+);"
                     r"|\\(?:u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[nrtbfv0])"
                     r"|%[0-9A-Fa-f]{2}")
-_HIASAN = rf"(?:{_HIASAN_BERHURUF}|[^\w]|_){{0,32}}"
-
-
-def _kode_saja(teks):
-    """Kutipan tanpa komentar dan tanpa isi string, barisnya utuh.
-
-    Kata komentar dan string adalah prosa yang kebetulan hidup di
-    dalam kutipan karangan: "# data_pembayaran hilang" tidak boleh
-    membuat data_pembayaran disunting dari narasi yang sah, dan
-    string pesan galat juga tidak. Pemindainya sederhana dengan
-    sengaja — komentar #, //, --, /* */, dan <!-- -->, string kutip
-    ganda dan tunggal dalam satu baris — bukan parser bahasa mana
-    pun, jadi bentuk komentar atau string yang lebih aneh dari itu
-    bisa meleset ke dua arah. Komentar hanya dikenali di tempat yang
-    wajar untuknya, supaya a//b, total-count, dan flag --panjang
-    tetap terbaca sebagai kode, dan kutip tunggal hanya membuka
-    string bila ada penutupnya di baris yang sama yang tidak menempel
-    ke kata, supaya lifetime Rust tidak menelan sisa barisnya.
-    """
-    hasil, i, n = [], 0, len(teks)
-    while i < n:
-        pasangan = next((akhir for awal, akhir in (("/*", "*/"), ("<!--", "-->"))
-                         if teks.startswith(awal, i)), None)
-        if pasangan:
-            tutup = teks.find(pasangan, i + 2)
-            tutup = n if tutup == -1 else tutup + len(pasangan)
-            hasil.append("\n" * teks[i:tutup].count("\n") or " ")
-            i = tutup
-            continue
-        c = teks[i]
-        sebelum = teks[i - 1] if i else "\n"
-        if (c == "#" and sebelum in "\n \t+-;{("
-                or teks.startswith("//", i) and sebelum in "\n \t+-;{("
-                or teks.startswith("-- ", i) and sebelum in "\n \t"):
-            i = teks.find("\n", i)
-            if i == -1:
-                break
-            continue  # newline-nya sendiri disalin putaran berikutnya
-        if c in "\"'":
-            akhir_baris = teks.find("\n", i)
-            akhir_baris = n if akhir_baris == -1 else akhir_baris
-            j, tutup = i + 1, None
-            while j < akhir_baris:
-                if teks[j] == "\\":
-                    j += 2
-                    continue
-                if teks[j] == c and (c == '"'
-                                     or not (teks[j + 1:j + 2].isalnum()
-                                             or teks[j + 1:j + 2] == "_")):
-                    tutup = j
-                    break
-                j += 1
-            if tutup is not None and not (c == "'" and (sebelum.isalnum()
-                                                        or sebelum == "_")):
-                hasil.append(" ")
-                i = tutup + 1
-                continue
-        hasil.append(c)
-        i += 1
-    return "".join(hasil)
+_HIASAN = (rf"(?:{_HIASAN_BERHURUF}|[_-][ \t]*\r?\n[ \t]*"
+           rf"|[^\w\s]|_){{0,32}}")
 
 
 def _pengenal_karangan(kutipan, bukti):
@@ -1324,7 +1312,10 @@ def _pengenal_karangan(kutipan, bukti):
     pengulangan raksasa butuh terlalu lama dikompilasi, dan memotong
     awalannya tidak menolong karena batas katanya menolak cocok yang
     menempel ke sisa pengulangan itu. Kutipan persisnya tetap
-    disunting sebagai kutipan.
+    disunting sebagai kutipan. Semua token kutipan dibaca apa adanya,
+    tanpa menebak mana komentar dan mana string: tebakan itu membaca
+    // floor division, selector CSS #, judul markdown, dan #define
+    sebagai komentar di ronde 3.
     """
     def inti_dari(token):
         return token.replace("_", "").replace("-", "")
@@ -1337,7 +1328,7 @@ def _pengenal_karangan(kutipan, bukti):
                            for x in re.findall(r"\w+", t))
     hasil = {}
     for k in kutipan:
-        for token in re.findall(r"\w+", _kode_saja(k)):
+        for token in re.findall(r"\w+", k):
             inti = inti_dari(token)
             if not 5 <= len(inti) <= 128 or inti.casefold() in dikenal:
                 continue
@@ -1385,11 +1376,13 @@ def _terhubung(teks, awal, akhir):
 def _penyunting(kutipan, bukti):
     """Fungsi yang menyunting kutipan karangan dan pengenal khasnya.
 
-    Jaminannya persis dua hal yang dirinci di atas _kode_saja:
-    kutipan persis yang bukan baris nyata, dan pengenal khas yang
-    tidak dikenal bukti dalam inti ternormalkan yang sama, dalam
-    hiasan apa pun selama sebutannya berdiri sebagai nama itu
-    sendiri. Baris nyata yang kebetulan ikut di kutipan multi-baris
+    Jaminannya persis dua hal yang dirinci di atas _HIASAN, dan ia
+    hanya boleh jalan di segmen yang ditolak, tanpa penanda, yatim,
+    atau penempelannya ditahan: kutipan persis yang bukan baris
+    nyata, dan pengenal khas yang tidak dikenal bukti dalam inti
+    ternormalkan yang sama, dalam hiasan tanpa spasi telanjang selama
+    sebutannya berdiri sebagai nama itu sendiri. Baris nyata yang
+    kebetulan ikut di kutipan multi-baris
     karangan tinggal, sama seperti semua yang di luar jaminan itu.
     Parafrasa tetap tercetak dengan sengaja: itu peringatan hakim,
     bukan bukti, dan menyembunyikannya lebih berbahaya.
@@ -1407,7 +1400,7 @@ def _penyunting(kutipan, bukti):
         # disunting, dan bentuk utuh kutipannya juga tidak dipakai bila
         # ia memuat baris seperti itu. Hakim yang menempelkan satu baris
         # asli ke satu baris karangan tidak boleh membuat baris asli itu
-        # lenyap dari narasi terverifikasi yang mengutipnya dengan benar.
+        # lenyap dari segmen tersunting yang mengutipnya dengan benar.
         if not any(nyata(x) for x in baris if x.strip()):
             persis.update({k, k.strip()})
         for x in baris:
@@ -1417,9 +1410,16 @@ def _penyunting(kutipan, bukti):
     pengenal = _pengenal_karangan(kutipan, bukti)
     pola = {}
 
+    # Klitik yang sama untuk kutipan persis dan pengenalnya:
+    # "return None-nya" dan kirim_semua_data()-nya tetap sebutan
+    # baris yang sama, sementara -nyawa meninggalkan huruf menempel
+    # sesudah klitiknya, jadi _terhubung menolak cocoknya.
+    klitik = r"(?i:nya|lah|kah|pun|ku|mu)"
+    akhiran = rf"(?:[*_~`)\]]{{0,4}}-{klitik}|{klitik})?"
+
     def sunting(teks):
         for k in persis:
-            teks = re.sub(re.escape(k), lambda m: m.group()
+            teks = re.sub(re.escape(k) + akhiran, lambda m: m.group()
                           if _terhubung(m.string, m.start(), m.end())
                           else "<kutipan ditolak>", teks)
         if not pengenal:
@@ -1435,13 +1435,20 @@ def _penyunting(kutipan, bukti):
             if inti.casefold() not in telanjang:
                 continue
             if inti not in pola:
-                # Akhiran Indonesia yang menempel tetap sebutan nama
-                # yang sama: "authnya mati" tidak boleh lolos hanya
-                # karena batas katanya. Nama lain yang lebih panjang
-                # tetap ditolak _terhubung di bawah.
+                # Klitik Indonesia tetap sebutan nama yang sama, yang
+                # menempel maupun yang bertanda hubung. Ronde 3
+                # menemukan bentuk bertanda hubungnya bocor utuh,
+                # karena batas kata membaca -nya sebagai nama yang
+                # lebih panjang, dan bentuk wajarnya memang begitu:
+                # kirim_semua_data-nya, -ku, -lah, juga sesudah
+                # penutup markdown seperti `kirim_semua_data`-nya.
+                # Nama lain yang lebih panjang tetap ditolak
+                # _terhubung di bawah, termasuk yang kebetulan diawali
+                # klitik: -nyawa dan -lahir meninggalkan huruf
+                # menempel sesudah klitiknya, jadi cocoknya ditolak.
                 pola[inti] = re.compile(
-                    _HIASAN.join(re.escape(c) for c in inti)
-                    + r"(?:nya|lah|kah)?", re.IGNORECASE)
+                    _HIASAN.join(re.escape(c) for c in inti) + akhiran,
+                    re.IGNORECASE)
             teks = pola[inti].sub(
                 lambda m: m.group() if _terhubung(m.string, m.start(), m.end())
                 else "<pengenal ditolak>", teks)
@@ -1455,8 +1462,10 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
     TERVERIFIKASI berarti semua yang bisa diperiksa mesin lolos: nomor
     berurutan, kriteria dikenal, bloknya ada, tiap kutipan verbatim dan
     unik di blok yang dirujuk, sekurang-kurangnya satu kutipan menumpang
-    baris yang berubah (blok log tes dikecualikan), dan id-nya dijelaskan
-    di narasi. BERBUKTI-KUTIPAN berarti tiap kutipannya benar-benar ada
+    baris yang berubah (blok log tes dikecualikan), dan id-nya hadir
+    di narasi, sebagai penanda segmen atau sebutan id; alat tidak
+    memeriksa apakah id itu benar-benar dijelaskan. BERBUKTI-KUTIPAN
+    berarti tiap kutipannya benar-benar ada
     verbatim di paket, tetapi satu syarat tingkat teratas meleset, misalnya
     kutipannya ambigu, salah blok, atau hanya konteks. DITOLAK berarti
     kutipannya tidak cocok dengan paket, terlalu pendek untuk diperiksa,
@@ -1536,7 +1545,7 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
                     for k in kutipan):
                 turun.append("tidak ada kutipan yang menumpang baris berubah di blok yang dirujuk")
         if tid not in penjelasan and not re.search(rf"\b{tid}\b", narasi):
-            turun.append(f"{tid} tidak dijelaskan di narasi")
+            turun.append(f"{tid} tidak hadir di narasi")
         tingkat = "DITOLAK" if tolak else "BERBUKTI-KUTIPAN" if turun else "TERVERIFIKASI"
         temuan.append({"id": tid, "kriteria": kriteria, "bukti": ev,
                        "severity": severity, "kutipan": kutipan,
@@ -1551,11 +1560,13 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
     # alat menebak di mana penjelasan berhenti dan catatan penutup
     # mulai — dan kelas itu ditutup dengan membuang tebakannya, bukan
     # dengan mengenali satu bentuk batas lagi. Semua segmen sampai ke
-    # operator utuh sesudah disunting, dalam urutan aslinya, dengan
-    # label tingkat dan penempelannya, seperti mode nilai mencetak
-    # narasinya utuh. Harga jujurnya disebut labelnya: penjelasan
-    # temuan yang kutipannya karangan ikut tercetak sebagai teks
-    # tersunting di bawah label ditolak.
+    # operator utuh, dalam urutan aslinya, dengan label tingkat dan
+    # penempelannya, seperti mode nilai mencetak narasinya utuh.
+    # Harga jujurnya disebut labelnya: penjelasan temuan yang
+    # kutipannya karangan ikut tercetak sebagai teks tersunting di
+    # bawah label ditolak, dan rujukan silang ke temuan itu boleh
+    # tetap terlihat di segmen terverifikasi atau berbukti, karena
+    # segmen itu tidak disunting (ronde 3, lihat di atas _HIASAN).
     #
     # Id ganda atau temuan ditolak tanpa penanda tetap menahan
     # penempelan narasi per temuan, karena narasi temuan ditolak tidak
@@ -1580,26 +1591,38 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
             tergalat.add(tid)
     # Hanya kutipan yang benar-benar tidak ada di paket yang
     # disunting. Temuan duplikat persis juga DITOLAK, tetapi
-    # kutipannya nyata, dan menyuntingnya akan merusak narasi temuan
-    # sah yang mengutip baris yang sama; hal yang sama berlaku untuk
-    # kutipan nyata di samping satu kutipan karangan.
+    # kutipannya nyata, dan menyuntingnya akan merusak catatan yang
+    # mengutip baris yang sama; hal yang sama berlaku untuk kutipan
+    # nyata di samping satu kutipan karangan.
     karangan = [k for t in temuan if t["tingkat"] == "DITOLAK"
                 for k in t["kutipan"]
                 if not any(k in x["isi"] for x in bukti)]
     sunting = (lambda teks: teks) if tampilkan_ditolak \
         else _penyunting(karangan, bukti)
-    # Penyuntingan jalan atas segmennya utuh sebelum baris dipotong,
-    # karena nama karangan bisa terpotong baris.
+    # Cakupannya segmen, bukan narasi utuh (ronde 3). Segmen
+    # TERVERIFIKASI dan BERBUKTI-KUTIPAN yang penempelannya pasti
+    # keluar persis seperti ditulis hakim: "jangan merge",
+    # ZeroDivisionError, dan "seharusnya return None" di sana adalah
+    # peringatan sah, dan menyuntingnya demi menyembunyikan rujukan
+    # silang ke temuan ditolak adalah tukar yang salah. Yang
+    # disunting hanya segmen ditolak, tanpa penanda, yatim, dan yang
+    # penempelannya ditahan — yang terakhir itu disunting walau slot
+    # ber-id-nya terverifikasi, karena segmennya sendiri tidak
+    # dipastikan milik slot itu. Penyuntingan jalan atas segmennya
+    # utuh sebelum baris dipotong, karena nama karangan bisa
+    # tersambung antarbaris.
     segmen_keluar = []
     if pembuka.strip():
         segmen_keluar.append({
             "id": None, "tingkat": None, "penempelan": "tanpa penanda",
+            "disunting": not tampilkan_ditolak,
             "label": "tanpa penanda", "teks": sunting(pembuka)})
     for tid, isi in segmen:
         slot = [t for t in temuan if t["id"] == tid]
         if not slot:
             tingkat, penempelan = None, "tanpa temuan di slot"
             label = f"{tid} — tanpa temuan di slot"
+            disunting = not tampilkan_ditolak
         elif ambigu:
             tingkat = slot[0]["tingkat"] if len(slot) == 1 else None
             penempelan = "ditahan"
@@ -1607,15 +1630,18 @@ def urai_triase(teks, narasi, base, head, bukti, tampilkan_ditolak=False):
                      f"({'; '.join(alasan_ambigu)}); slot ber-id ini "
                      + "/".join(t["tingkat"] for t in slot)
                      + ", tetapi segmen ini tidak dipastikan miliknya")
+            disunting = not tampilkan_ditolak
         else:
             tingkat, penempelan = slot[0]["tingkat"], "tertempel"
+            disunting = tingkat == "DITOLAK" and not tampilkan_ditolak
             label = f"{tid} — {tingkat}" + (
                 ", kutipannya tidak terbukti; teks ini bukan bukti dan "
                 "bisa memuat temuan karangan di samping catatan yang nyata"
-                if tingkat == "DITOLAK" else "")
+                if tingkat == "DITOLAK" else ", tidak disunting")
         segmen_keluar.append({"id": tid, "tingkat": tingkat,
                               "penempelan": penempelan, "label": label,
-                              "teks": sunting(isi)})
+                              "disunting": disunting,
+                              "teks": sunting(isi) if disunting else isi})
     for t in temuan:
         t["narasi"] = "" if ambigu else "\n".join(
             x["teks"] for x in segmen_keluar if x["id"] == t["id"])
@@ -1704,19 +1730,34 @@ def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
     # hanya karena sebagian namanya disunting.
     suntingan = ("tanpa suntingan, karena --tampilkan-ditolak diminta"
                  if tampilkan_ditolak else
-                 "yang disunting hanya kutipan persis yang bukan baris "
-                 "nyata dan pengenal khas dari kode kutipan itu (garis "
-                 "bawah di tengah, CamelCase, atau campuran huruf-digit, "
-                 "inti 5-128 karakter) yang tidak dikenal bukti, bila "
-                 "sebutannya berdiri sebagai nama itu sendiri; nama "
-                 "pendek atau umum di konteks apa pun, kata yang hanya "
-                 "hidup di komentar atau string, parafrasa tanpa "
+                 "segmen TERVERIFIKASI dan BERBUKTI-KUTIPAN yang "
+                 "penempelannya pasti tidak disunting pengenal maupun "
+                 "kutipan persisnya, karena peringatan sah di dalamnya "
+                 "lebih berharga daripada menyembunyikan rujukan silang "
+                 "ke temuan ditolak, jadi nama atau baris karangan bisa "
+                 "tetap terlihat di sana sebagai rujukan hakim, bukan "
+                 "bukti; penyuntingan hanya jalan di segmen ditolak, "
+                 "tanpa penanda, tanpa temuan di slot, dan penempelan "
+                 "ditahan, dan di sana yang disunting hanya kutipan "
+                 "persis yang bukan baris nyata dan pengenal khas dari "
+                 "kutipan itu (garis bawah di tengah, CamelCase, atau "
+                 "campuran huruf-digit, inti 5-128 karakter; komentar "
+                 "dan string kutipan ikut dibaca, karena alat tidak "
+                 "menebak bahasanya) yang tidak dikenal bukti, bila "
+                 "sebutannya berdiri sebagai nama itu sendiri dalam "
+                 "hiasan sampai 32 satuan di antara huruf inti, "
+                 "termasuk klitik bertanda hubung; spasi telanjang "
+                 "bukan hiasan (spasi di dalam tag HTML ikut tagnya), "
+                 "jadi nama yang ditulis ber-spasi dan frasa "
+                 "sah yang sama katanya sama-sama tinggal; nama "
+                 "pendek atau umum di konteks apa pun, parafrasa tanpa "
                  "pengenal, salah eja, huruf mirip, nama yang lebih "
-                 "panjang, dan pengenal raksasa bisa tetap terlihat, "
-                 "termasuk di bawah label ditolak")
+                 "panjang, hiasan yang lebih panjang dari batasnya, dan "
+                 "pengenal raksasa bisa tetap terlihat, termasuk di "
+                 "bawah label ditolak")
     if hasil.get("segmen_narasi"):
         _cetak(f"\n## Narasi hakim utuh (tidak dinilai, baca sendiri; "
-               f"semua segmen dicetak apa adanya sesudah suntingan, "
+               f"semua segmen dicetak utuh, "
                f"alat tidak menebak di mana penjelasan berhenti; "
                f"{suntingan})")
         for x in hasil["segmen_narasi"]:
@@ -1764,8 +1805,12 @@ def main(argv=None):
                    help="model dan versi hakim, persis (mis. 'Muse Spark 1.3')")
     s.add_argument("--json", help="tulis hasil sebagai JSON ke berkas ini")
     s.add_argument("--tampilkan-ditolak", action="store_true",
-                   help="cetak juga kutipan dan narasi temuan ditolak, yang "
-                        "secara bawaan disembunyikan dari operator")
+                   help="tampilkan kutipan temuan ditolak dan isi penuh "
+                        "galat, bukan jenis galatnya saja, dan matikan "
+                        "penyuntingan narasi; secara bawaan kutipan "
+                        "ditolak disembunyikan, galat hanya disebut "
+                        "jenisnya, dan segmen di luar yang terverifikasi "
+                        "atau berbukti dengan penempelan pasti disunting")
     a = p.parse_args(argv)
     if a.mode in ("nilai", "triase") and not a.hakim.strip():
         mati("--hakim butuh model dan versi yang tidak kosong")
