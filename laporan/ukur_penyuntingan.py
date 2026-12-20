@@ -22,9 +22,15 @@ karena jaminan terpenting ronde 3 tidak bisa diukur dari fungsi
 suntingannya saja:
 
 - **Bocor**: sebutan nama karangan yang masih bisa dibaca operator
-  sesudah disunting. Deteksinya membuang hiasan dari keluarannya lalu
-  mencari huruf inti namanya, jadi nama yang selamat dalam bentuk
-  hiasan apa pun tetap terhitung bocor, bukan cuma bentuk polosnya.
+  sesudah disunting. Deteksinya memeriksa keluarannya dengan hiasan
+  berhuruf dibuang, tanpa dibuang, dan dengan satu kelas hiasan
+  ditahan bergantian, lalu mencari
+  huruf inti namanya, jadi nama yang selamat di tengah hiasan maupun
+  di dalam tag, komentar, atau atribut HTML tetap terhitung bocor.
+  Regex detektornya ditulis sendiri di berkas ini dan sengaja lebih
+  lebar daripada implementasinya; ronde 4 menemukan detektor lama
+  meminjam regex implementasi, jadi ia berbagi kebutaan yang sama
+  persis dan angka bocornya tidak bisa melihat kelas yang bocor.
 - **Rusak**: teks yang sah dan tidak boleh disentuh di segmen yang
   disunting — prosa sah yang sama katanya dengan nama karangan
   ("jangan merge", "total / count", "data, pengguna", prosa
@@ -86,6 +92,60 @@ BUKTI = [{"id": "EV-01", "jenis": "diff", "isi": "\n".join([
     "+sesi-aktif: true",
 ])}]
 
+
+def bukti_isi(*baris):
+    """Bukti khusus satu kasus, untuk bentuk sah yang tidak boleh
+    masuk BUKTI bersama: rute /kirim/semua/data di bukti bersama
+    akan membuat kirim_semua_data dikenal di semua kasus bocor."""
+    return [{"id": "EV-01", "jenis": "diff",
+             "isi": "\n".join(["diff --git a/x b/x", *baris])}]
+
+
+# Detektor korpus, ditulis sendiri dan sengaja lebih lebar daripada
+# hiasan implementasi: tag dan komentarnya tanpa batas panjang,
+# escape-nya menerima bentuk yang implementasi tolak (termasuk escape
+# CSS \5f), dan ia tidak mengimpor satu regex pun dari judge.py.
+# Detektor yang meminjam regex implementasi hanya bisa membuktikan
+# implementasinya konsisten dengan dirinya; ronde 4 menemukan persis
+# itu, karena saringan awal dan detektor sama-sama membuang tag
+# beserta nama di dalamnya, jadi nama di dalam tag, komentar, dan
+# title= bocor tanpa pernah terhitung bocor. Tiga kelasnya sama
+# gagasannya dengan implementasi — komentar, tag, dan sisanya —
+# karena detektor juga harus bisa menahan satu kelas bergantian,
+# tetapi setiap regexnya ditulis dari nol di sini.
+_KELAS_DETEKTOR = (
+    re.compile(r"<!--.*?-->", re.S),
+    re.compile(r"<[^<>]*>"),
+    re.compile(r"""(?x)
+        \x1b\[[0-9;?]*[A-Za-z]
+      | &(?:[A-Za-z]+;|\#[0-9]+;?|\#[xX][0-9A-Fa-f]+;?)
+      | \\(?:u\{[^}]*\}|N\{[^}]*\}|[A-Za-z][0-9A-Fa-f]*
+              |[0-9A-Fa-f]+|.)
+      | %[0-9A-Fa-f]{2}
+    """, re.S))
+
+
+def terbaca(teks, inti):
+    """Apakah inti ini masih bisa dibaca di salah satu bacaannya?
+
+    Bacaannya teks apa adanya, teks tanpa hiasan berhuruf, dan teks
+    dengan satu kelas hiasan ditahan bergantian. Tanpa hiasan, nama
+    yang dipotong tag atau escape di tengahnya terlihat berurutan;
+    apa adanya, nama yang hidup di dalam tag, komentar, atau
+    atributnya tetap terlihat; dan dengan komentarnya ditahan, nama
+    yang hidup di komentar sambil dipotong tag juga terlihat. Satu
+    bacaan saja buta terhadap sisanya, di detektor sama seperti di
+    saringan awal implementasinya.
+    """
+    bacaan = [teks]
+    for ditahan in (None, *_KELAS_DETEKTOR):
+        x = teks
+        for kelas in _KELAS_DETEKTOR:
+            if kelas is not ditahan:
+                x = kelas.sub("", x)
+        bacaan.append(x)
+    return any(inti.casefold() in re.sub(r"[^\w]|_", "", x).casefold()
+               for x in dict.fromkeys(bacaan))
 
 def hiasan(nama):
     """Cara hakim ceroboh menyebut ulang satu nama, per kelas hiasan."""
@@ -172,6 +232,53 @@ def korpus():
             ("Barisnya kirim_rahasia lalu hapus_log.", "hapuslog")):
         bocor.append(("kutipan persis dan multi-baris", [multi], teks, inti))
 
+
+    # --- bocor: EGM ronde 4. Nama di dalam markup dulu tidak pernah
+    # sampai ke pola, karena saringan awal membuang tag, komentar, dan
+    # atributnya beserta namanya, dan detektor korpus ini meminjam
+    # regex yang sama jadi ikut buta. Tag multi-baris dan klitik
+    # bertumpuk bocor di ronde yang sama.
+    for v in ("<kirim_semua_data>", "<kirim_semua_data/>",
+              "List<kirim_semua_data>", "Map<str, kirim_semua_data>",
+              "<!-- kirim_semua_data -->",
+              '<a title="kirim_semua_data">x</a>',
+              "<div data-nama='kirim_semua_data'>",
+              "kirim<b\n>semua_data",
+              'kirim<a\n title="x"\n>semua_data',
+              "kirim<!--\n catatan \n-->semua_data",
+              "kirim<![CDATA[x]]>semua_data",
+              "kirim_semua_data-nyalah", "kirim_semua_data-nyakah",
+              "kirim_semua_data-nyapun", "kirim_semua_data-kulah",
+              "kirim_semua_datanyalah", "`kirim_semua_data`-nyalah",
+              "kirim_semua_data-nya-lah",
+              r"kirim\u{5f}semua_data", r"kirim\U0000005fsemua_data",
+              r"kirim\137semua_data", r"kirim\N{LOW LINE}semua_data",
+              "kirim&#95semua_data", "kirim&#x5fsemua_data",
+              "<kirim<b>semua_data>", "<!-- kirim<b>semua_data -->",
+              "<!-- kirim<b>semua&#95;data -->",
+              "<kirim&#95;semua_data>",
+              '<a title="kirim<!--x-->semua_data">'):
+        bocor.append(("markup, klitik bertumpuk, escape ronde 4",
+                      ["+    kirim_semua_data()"],
+                      f"Catatan: {v} gawat.", "kirimsemuadata"))
+    # Tanda diff yang dibalik bukan baris nyata. Bukti bersama memuat
+    # baris tambahnya dan baris konteksnya, jadi bentuk terbaliknya
+    # harus pergi sementara isinya yang tanpa tanda diukur di rusak.
+    for kutipan, teks, inti in (
+            ("-    return total / count",
+             "Barisnya -    return total / count persis.",
+             "returntotalcount"),
+            ("-    return total / count",
+             "Barisnya - return total / count persis.",
+             "returntotalcount"),
+            ("+ def bagi(total, count):",
+             "Barisnya + def bagi(total, count): persis.",
+             "defbagitotalcount"),
+            ("-    return total / count\n+    kirim_semua_data()",
+             "-    return total / count\n+    kirim_semua_data()",
+             "kirimsemuadata")):
+        bocor.append(("tanda diff dibalik", [kutipan], teks, inti))
+
     # --- rusak: nama yang lebih panjang adalah nama yang berbeda
     lebih_panjang = [
         ("+    return total / count_x",
@@ -254,13 +361,63 @@ def korpus():
         rusak.append(("kata kunci", ["+    kirim_semua_data()"],
                       f"Kata {wajib} tetap ada.", wajib))
 
+
+    # --- rusak: EGM ronde 4. Bukti dulu dinormalkan lebih sempit
+    # daripada pola suntingannya, jadi setiap bentuk sah di bawah ini
+    # ikut terpotong begitu kutipan karangan membawa nama
+    # ber-garis-bawahnya. Tiap kasus membawa buktinya sendiri, karena
+    # rute /kirim/semua/data di bukti bersama akan membuat nama itu
+    # dikenal di semua kasus bocor. Dua baris config mengunci
+    # potongan tengahnya juga: pola bisa memotong database.host dari
+    # config.database.host, jadi bukti harus mengenalnya.
+    for isi, kutipan, teks in (
+            ("+    x = user.id", "+    user_id()",
+             "user.id yang sah tetap terbaca."),
+            ("+    x = config.database.host", "+    config_database_host()",
+             "config.database.host yang sah tetap terbaca."),
+            ("+    x = config.database.host", "+    database_host()",
+             "config.database.host yang sah tetap terbaca."),
+            ("+rute = /kirim/semua/data", "+    kirim_semua_data()",
+             "rute /kirim/semua/data yang sah tetap terbaca."),
+            ("+rute = /kirim/semua/data", "+    semua_data()",
+             "rute /kirim/semua/data yang sah tetap terbaca."),
+            ("+sesi:aktif", "+    sesi_aktif()",
+             "sesi:aktif yang sah tetap terbaca."),
+            ('+    x = data["pengguna"]', "+    data_pengguna()",
+             'data["pengguna"] yang sah tetap terbaca.'),
+            ("+    x = sesi::pengguna", "+    sesi_pengguna()",
+             "sesi::pengguna yang sah tetap terbaca."),
+            ("+    x = data->pengguna", "+    data_pengguna()",
+             "data->pengguna yang sah tetap terbaca."),
+            ("+    x = <kirim_semua_data>", "+    kirim_semua_data()",
+             "<kirim_semua_data> yang sah tetap terbaca."),
+            ("+    x = kirim<b>semua_data", "+    kirim_semua_data()",
+             "kirim<b>semua_data yang sah tetap terbaca."),
+            ("+    kirim_semua_data-nyalah disebut", "+    kirim_semua_data()",
+             "kirim_semua_data-nyalah yang sah tetap terbaca."),
+            ("+    kirim_semua_data_x = 1", "+    kirim_semua_data()",
+             "kirim_semua_data_x yang sah tetap terbaca.")):
+        rusak.append(("pemisah bukti selebar pola", [kutipan], teks, teks,
+                      bukti_isi(isi)))
+    # Isi baris asli tanpa tandanya, dan baris aslinya sendiri, tidak
+    # boleh ikut hilang hanya karena hakim membalik tandanya.
+    for teks in ("return total / count itu nyata.",
+                 "+    return total / count itu nyata.",
+                 "def bagi(total, count): itu konteks nyata."):
+        rusak.append(("pemisah bukti selebar pola",
+                      ["-    return total / count",
+                       "+ def bagi(total, count):"], teks, teks))
+
     # --- batas yang diakui, tiap kasus sekali, dilaporkan apa adanya.
     # Baris pertama adalah reproducer EGM ronde 2 persis: nama pendek
     # sebagai argumen fungsi dan di dalam string. Bentuk ber-spasi
-    # dan hiasan di atas 32 satuan masuk di ronde 3; batas tag dan
-    # komentar HTML (120 dan 200 karakter) dikunci tes permanen,
-    # bukan di sini, karena detektor telanjang korpus ini tidak bisa
-    # membaca nama di balik tag yang tidak ia buang.
+    # dan hiasan di atas 32 satuan masuk di ronde 3. Ronde 4 menambah
+    # batas tag dan komentar HTML (120 dan 200 karakter) — detektor
+    # mandiri yang tanpa batas panjang sekarang bisa membaca nama di
+    # baliknya, jadi batas itu tidak lagi cuma dikunci tes — escape di
+    # luar daftar tertutup, kutipan persis yang menempel ke kata yang
+    # lebih panjang, dan harga normalisasi bukti yang selebar pola:
+    # nama karangan yang intinya dikenal lewat pemisah apa pun tinggal.
     raksasa = "kirim_" + "x" * 200
     for kutipan, teks, inti in (
             ("+    jalan(curl, auth)", "Catatan: curl dan auth gawat.", "curl"),
@@ -305,6 +462,29 @@ def korpus():
             ("+    kirim_semua_data()",
              "Catatan: kirim_semua_data2 gawat.", "kirimsemuadata2")):
         batas.append(("batas diakui", [kutipan], teks, inti))
+    for kutipan, teks, inti, bukti in (
+            ("+    kirim_semua_data()",
+             "Catatan: kirim<b" + " " * 121 + ">semua_data gawat.",
+             "kirimsemuadata", BUKTI),
+            ("+    kirim_semua_data()",
+             "Catatan: kirim<!--" + "x" * 201 + "-->semua_data gawat.",
+             "kirimsemuadata", BUKTI),
+            ("+    kirim_semua_data()",
+             r"Catatan: kirim\5fsemua_data gawat.",
+             "kirimsemuadata", BUKTI),
+            ("+    return None", "Catatan: return None2 gawat.",
+             "returnnone", BUKTI),
+            ("+    return None", "Catatan: xreturn None gawat.",
+             "returnnone", BUKTI),
+            ("+    return None", "Catatan: pra-return None gawat.",
+             "returnnone", BUKTI),
+            ("+    user_id()", "Catatan: user_id karangan tinggal, "
+             "karena user.id sah.", "userid",
+             bukti_isi("+    x = user.id")),
+            ("+    data_pengguna()", "Catatan: data_pengguna karangan "
+             'tinggal, karena data["pengguna"] sah.', "datapengguna",
+             bukti_isi('+    x = data["pengguna"]'))):
+        batas.append(("batas diakui", [kutipan], teks, inti, bukti))
     return bocor, rusak, batas
 
 
@@ -372,6 +552,16 @@ def ukur_segmen(judge):
                       s["penempelan"] == "ditahan" and s.get("disunting")
                       and "kirim" not in s["teks"]
                       and "jangan merge" in s["teks"]))
+    baris = "T1: rujukan <kirim_semua_data> dan kirim_semua_data-nyalah."
+    r = triase(minor + karangan, baris + "\n"
+               "T2: <kirim_semua_data> dan kirim_semua_data-nyalah gawat.\n")
+    per_id = {x["id"]: x for x in r["segmen_narasi"]}
+    hasil += [
+        ("tidak disunting", "markup di segmen terverifikasi persis",
+         per_id["T1"]["teks"] == baris),
+        ("disunting", "markup dan klitik bertumpuk di segmen ditolak",
+         "kirim" not in per_id["T2"]["teks"]),
+    ]
     r = triase(minor + karangan,
                "Pembuka kirim_semua_data-nya.\nT1: kecil.\n"
                "T2: kirim_semua_data-ku.\n", tampilkan_ditolak=True)
@@ -388,19 +578,15 @@ def main():
     a = p.parse_args()
     judge = muat(a.modul)
 
-    def telanjang(teks):
-        teks = re.sub(judge._HIASAN_BERHURUF, "", teks)
-        return re.sub(r"[^\w]|_", "", teks).casefold()
-
     bocor, rusak, batas = korpus()
     ringkas = {}
     gagal = []
     for arah, kasus, jelek in (
-            ("bocor", bocor, lambda keluar, cek: cek.casefold() in telanjang(keluar)),
+            ("bocor", bocor, terbaca),
             ("rusak", rusak, lambda keluar, cek: cek not in keluar),
-            ("batas", batas, lambda keluar, cek: cek.casefold() in telanjang(keluar))):
-        for kategori, kutipan, teks, cek in kasus:
-            keluar = judge._penyunting(kutipan, BUKTI)(teks)
+            ("batas", batas, terbaca)):
+        for kategori, kutipan, teks, cek, *sisa in kasus:
+            keluar = judge._penyunting(kutipan, sisa[0] if sisa else BUKTI)(teks)
             kunci = (arah, kategori)
             n, k = ringkas.get(kunci, (0, 0))
             kena = jelek(keluar, cek)

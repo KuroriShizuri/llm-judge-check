@@ -117,21 +117,66 @@ milik slot itu.
 Di segmen yang memang disunting, jaminannya persis dua hal. Pertama,
 kutipan persis yang bukan baris nyata di bukti disunting, termasuk
 baris-barisnya sendiri yang sekurang-kurangnya empat karakter, supaya
-satu kurung tutup tidak menyunting semua kurung. Kedua, pengenal khas
-dari kutipan itu — garis bawah di tengah, CamelCase, atau campuran
-huruf dan digit, inti 5–128 karakter — yang tidak dikenal bukti dalam
-inti ternormalkan yang sama, disunting dalam hiasan markdown, escape,
-tag HTML, zero-width, huruf besar, klitik Indonesia yang menempel
-maupun bertanda hubung (`-nya`, `-ku`, `-mu`, `-lah`, `-kah`, `-pun`,
-termasuk sesudah penutup markdown atau kurung), maupun sambungan baris yang
-digantung garis bawah atau tanda hubung, selama sebutannya berdiri
-sebagai nama itu sendiri menurut batas kata yang memuat tanda hubung.
-Bukti yang dibaca dalam inti yang sama itu penting: `userid` atau
-`sesi-aktif` yang nyata membuat `user_id` dan `sesi_aktif` karangan
-tidak disunting, karena pola yang menangkap yang karangan pasti ikut
-memotong yang sah, dan `pra-kirim_semua_data` serta
-`kirim_semua_data-nyawa` adalah nama yang berbeda dari
-`kirim_semua_data`. Kutipannya tidak dipindai komentar dan stringnya
+satu kurung tutup tidak menyunting semua kurung. Batas kata yang sama
+dengan pengenalnya berlaku di sini juga, dan ronde 4 menemukan batas
+itu belum pernah diungkap: kutipan yang menempel ke kata yang lebih
+panjang seperti `return None2`, `xreturn None`, atau
+`return None-nyawa` tinggal, karena mesin tidak bisa membedakannya
+dari nama lain. Tanda diffnya sekarang dipertahankan pada cek
+nyatanya, juga dari ronde 4. Cek lama membuang `+` dan `-` lalu
+mencari sisanya sebagai substring, jadi baris tambah yang diklaim
+dihapus terbaca nyata dan lolos utuh; sekarang bentuk bertanda nyata
+hanya bila isinya ada di baris bukti bertanda sama, sementara isi
+tanpa tanda yang memang ada di bukti tinggal, karena prosa yang
+menyebut isi baris asli tanpa tandanya menyebut hal yang nyata.
+Indentasi sesudah tandanya bukan identitas barisnya, jadi
+`- return total / count` dan yang berempat spasi sama-sama pergi.
+Kedua, pengenal khas dari kutipan itu — garis bawah di tengah,
+CamelCase, atau campuran huruf dan digit, inti 5–128 karakter — yang
+tidak dikenal bukti dalam inti ternormalkan yang sama, disunting
+dalam hiasan markdown, escape harfiah dari daftar tertutup di bawah,
+tag HTML termasuk yang multi-baris, zero-width, huruf besar, klitik
+Indonesia yang menempel maupun bertanda hubung (`-nya`, `-ku`, `-mu`,
+`-lah`, `-kah`, `-pun`, dan yang bertumpuk seperti `-nyalah` dan
+`-nyakah`, termasuk sesudah penutup markdown atau kurung), maupun
+sambungan baris yang digantung garis bawah atau tanda hubung, selama
+sebutannya berdiri sebagai nama itu sendiri menurut batas kata yang
+memuat tanda hubung. Nama yang hidup di dalam markup ikut sebutan
+nama itu, bukan cuma nama yang dipotong tag di tengahnya:
+`<kirim_semua_data>`, `List<kirim_semua_data>`, komentar HTML, dan
+`title="kirim_semua_data"` semuanya bocor di ronde 4, bukan karena
+polanya tidak bisa menangkapnya, melainkan karena saringan awal
+membuang tag beserta namanya sebelum memutuskan pola mana yang perlu
+dikompilasi. Saringannya sekarang memeriksa teks apa adanya, tanpa
+hiasan berhuruf, dan dengan satu kelas hiasan ditahan bergantian,
+karena dua bacaan pertama pun belum cukup: nama yang hidup di
+komentar sambil dipotong tag, seperti `<!-- kirim<b>semua_data -->`,
+hilang bersama komentarnya di bacaan yang membuang semuanya dan
+terputus huruf tagnya di bacaan mentah.
+
+Bukti yang dibaca dalam inti yang sama itu penting, dan lebarnya
+sekarang persis lebar polanya. Dulu bukti hanya menyambung token
+dengan garis bawah dan tanda hubung, sementara pola menerima tanda
+baca apa pun di antara huruf inti, jadi `user.id`,
+`config.database.host`, rute `/kirim/semua/data`, `sesi:aktif`, dan
+`data["pengguna"]` yang sah ikut terpotong begitu kutipan karangan
+membawa `user_id` atau `data_pengguna` — temuan ronde 4 yang sama,
+dari arah sebaliknya. Token bukti sekarang disambung bila pemisah di
+antaranya utuh berupa hiasan pola, dan yang dikenal dari satu
+rentetan adalah potongan yang benar-benar bisa dicocokkan pola
+menurut batas kata yang sama, klitik di ujungnya termasuk.
+`config.database.host` karena itu mengenal `databasehost` juga,
+karena titik bukan penghubung batas kata dan pola memang bisa
+memotong tengahnya, sementara `kirim_semua_data_x` tidak mengenal
+`kirimsemuadata`: garis bawahnya menghubungkan, jadi yang sah
+tinggal karena batas katanya dan nama karangannya tetap pergi bila
+disebut sendiri. Harganya disebut apa adanya dan tidak berubah dari
+sebelumnya, hanya lebih lebar tempat berlakunya: `userid`,
+`sesi-aktif`, `user.id`, maupun `data["pengguna"]` yang nyata membuat
+nama ber-garis-bawah karangannya tidak disunting, karena pola yang
+menangkap yang karangan pasti ikut memotong yang sah, dan
+`pra-kirim_semua_data` serta `kirim_semua_data-nyawa` adalah nama
+yang berbeda dari `kirim_semua_data`. Kutipannya tidak dipindai komentar dan stringnya
 lagi. Pemindai itu menebak bahasa dari tanda baca, dan ronde 3
 menemukan tebakannya salah di tempat yang wajar: `//` floor division
 Python, selector CSS `#panel`, judul markdown, dan `#define` semuanya
@@ -162,7 +207,15 @@ karakter dan tag HTML sampai 120 karakter sesudah namanya dihitung
 satu satuan. Pola tanpa batas atas alternasi yang tumpang tindih itu
 bisa meledak backtracking-nya pada narasi besar yang penuh tanda baca,
 dan tag tanpa batas bisa menelan perbandingan kode yang panjang, jadi
-hiasan yang lebih panjang dari batasnya tinggal.
+hiasan yang lebih panjang dari batasnya tinggal. Tag yang atributnya
+turun baris tetap satu tag di dalam batas itu. Escape-nya juga daftar
+tertutup yang disebut satu per satu, bukan "escape" tanpa rincian
+seperti bunyi lamanya: `\uXXXX`, `\u{...}`, `\UXXXXXXXX`, `\xXX`,
+`\N{...}`, oktal sampai tiga digit, `\n` dan kawan-kawannya, entitas
+bernama bertitik koma, entitas numerik dengan atau tanpa titik koma,
+dan pengodean persen. Bentuk di luar daftar itu tinggal, misalnya
+escape CSS `\5f` yang digitnya menyatu dengan huruf sesudahnya atau
+entitas bernama tanpa titik koma.
 
 Di luar jaminan itu teksnya tinggal, dan label keluarannya mengatakan
 persis itu: nama pendek atau umum seperti `curl`, `auth`, `tls`,
@@ -178,13 +231,23 @@ review menunjukkan arah sebaliknya tidak konvergen: setiap konteks
 kode baru untuk nama pendek, tanda komentar baru, dan pemisah baru
 membuka kebocoran di konteks berikutnya sambil merusak teks sah.
 Korpus yang dibangun tangan di `laporan/ukur_penyuntingan.py`, sekarang
-termasuk reproducer ronde 3 dan prosa sah yang sama katanya, mengukur
-jaminan yang tersisa itu apa adanya: 0/162 bocor di segmen yang
-disunting (141 varian hiasan pengenal khas termasuk klitik bertanda
-hubung, 10 tanpa tebakan bahasa, 11 kutipan persis), 0/54 teks sah
-rusak, 25/25 kasus batas memang tinggal, dan 11/11 kasus cakupan
-segmen sesuai jaminan atas `urai_triase` utuh, dengan segmen
-terverifikasi dan berbukti persis seperti ditulis hakim. Tiap kasus
+termasuk reproducer ronde 3 dan 4 dan prosa sah yang sama katanya,
+mengukur jaminan yang tersisa itu apa adanya: 0/195 bocor di segmen
+yang disunting (141 varian hiasan pengenal khas termasuk klitik
+bertanda hubung, 29 markup, klitik bertumpuk, dan escape ronde 4, 4
+tanda diff dibalik, 10 tanpa tebakan bahasa, 11 kutipan persis), 0/70
+teks sah rusak, 33/33 kasus batas memang tinggal, dan 13/13 kasus
+cakupan segmen sesuai jaminan atas `urai_triase` utuh, dengan segmen
+terverifikasi dan berbukti persis seperti ditulis hakim. Detektor
+korpusnya sekarang ditulis sendiri dan sengaja lebih lebar daripada
+implementasinya — tag dan komentar tanpa batas panjang, escape yang
+implementasi tolak ikut diterima, dan bacaan yang menahan satu kelas
+bergantian — karena detektor lama meminjam regex implementasi dan
+karena itu hanya membuktikan implementasinya konsisten dengan
+dirinya; dijalankan atas kode ronde 3, korpus yang sama menangkap
+31/195 bocor
+dan 10/70 teks sah rusak, jadi angkanya memang punya daya untuk
+gagal. Tiap kasus
 batas dihitung sekali dan tidak dikalikan varian hiasan untuk
 menggelembungkan penyebut mana pun, dan bentuk ber-spasi yang
 jaminannya dicabut tidak lagi ada di penyebut bocor. Angka lama 0/423
@@ -585,7 +648,10 @@ membeli keamanan yang nyata untuk pemakaian ini.
   tangan. Segmen terverifikasi dan berbukti tidak disunting sama
   sekali, jadi rujukan silang ke temuan karangan boleh tetap terlihat
   di sana; nama pendek atau umum, nama ber-spasi, parafrasa, salah
-  eja, nama yang lebih panjang, dan pengenal raksasa tetap terlihat
+  eja, nama yang lebih panjang, kutipan persis yang menempel ke kata
+  yang lebih panjang, escape di luar daftar tertutupnya, nama karangan
+  yang intinya dikenal bukti lewat pemisah apa pun, dan pengenal
+  raksasa tetap terlihat
   di bawah label ditolak. Semua segmen dicetak utuh, teks di bawah
   label mana pun belum tentu bersih, dan memang bukan itu klaimnya.
 - **Versi hakim dikunci di log, dan itu penting.** Angka di atas milik
