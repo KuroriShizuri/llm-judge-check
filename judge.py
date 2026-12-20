@@ -1239,7 +1239,9 @@ def _segmen_narasi(narasi):
 #    multi-baris, zero-width, huruf besar, klitik Indonesia yang
 #    menempel maupun bertanda hubung (-nya, -ku, -mu, -lah, -kah,
 #    -pun, dan yang bertumpuk seperti -nyalah dan -nyakah, termasuk
-#    sesudah penutup markdown atau kurung), maupun sambungan baris
+#    yang menempel sesudah penutup markdown, backtick, kurung tutup,
+#    atau zero-width seperti **kirim_semua_data**nya, dengan tanda
+#    hubung opsional di sana), maupun sambungan baris
 #    yang digantung garis bawah atau tanda hubung, selama sebutannya
 #    berdiri sebagai nama itu sendiri menurut batas kata yang memuat
 #    tanda hubung. Nama yang hidup di dalam tag, komentar, atau
@@ -1294,6 +1296,21 @@ def _segmen_narasi(narasi):
 # dikenal bukti lewat pemisah apa pun tinggal, sama seperti user_id
 # karangan di samping userid yang nyata.
 #
+# Ronde 5 menemukan ketidakseimbangan yang sama di akhirannya.
+# Akhiran lama menuntut tanda hubung begitu ada penutup dan tidak
+# mengenal zero-width sama sekali, sementara batas kata tetap
+# melompati keduanya, jadi **kirim_semua_data**nya bocor utuh; bukti
+# sebaliknya hanya mengenal klitik yang dipisah tanda hubung, jadi
+# hapus_datanya yang nyata ikut terpotong; dan re.sub melanjutkan
+# sesudah cocok yang ditolak batas kata, jadi cocok sah yang tumpang
+# tindih dengannya (mydata.data_data) tidak pernah dicoba.
+# Perbaikannya bukan bentuk baru melainkan satu definisi klitik,
+# penutup, dan zero-width di bawah ini, yang dipakai pola, batas
+# kata, dan pembacaan bukti sekaligus, ditambah pemindaian yang maju
+# satu karakter sesudah penolakan. Harganya sama seperti harga
+# pemisah selebar pola: nama karangan yang intinya dikenal bukti
+# lewat klitik menempel tinggal.
+#
 # Di luar itu teksnya tinggal juga: nama pendek atau umum di konteks
 # apa pun, parafrasa, salah eja, huruf mirip dari alfabet lain, nama
 # yang lebih panjang, nama ber-tanda-hubung di dalam kutipannya, dan
@@ -1305,25 +1322,43 @@ def _segmen_narasi(narasi):
 # kutipannya tidak terbukti, bukan sebagai bukti.
 
 # Di antara dua huruf inti boleh ada paling banyak 32 satuan hiasan.
-# Satu satuan adalah tanda baca atau simbol bukan-spasi (penanda
-# markdown * _ ~ `, backslash, tanda hubung, titik, zero-width),
-# sambungan baris bergantungan _ atau -, atau satu bentuk berhuruf
-# dari daftar tertutup ini: escape ANSI, komentar HTML ber-isi
-# sampai 200 karakter, tag atau deklarasi HTML sampai 120 karakter
-# sesudah namanya — multi-baris termasuk, karena tag yang
-# atributnya turun baris tetap satu tag — entitas bernama bertitik
-# koma dan entitas numerik dengan atau tanpa titik koma, escape
-# harfiah \uXXXX, \u{...}, \UXXXXXXXX, \xXX, \N{...}, oktal sampai
-# tiga digit, dan \n \r \t \b \f \v, atau pengodean persen. Daftar
-# itu sengaja disebut satu per satu alih-alih mengaku "escape":
-# bentuk di luarnya, misalnya escape CSS \5f yang digitnya menyatu
-# dengan huruf sesudahnya atau entitas bernama tanpa titik koma,
-# tinggal. Batas panjangnya juga tidak dihapus, karena pola tanpa
-# batas atas alternasi yang tumpang tindih ini bisa meledak
-# backtracking-nya pada narasi besar yang penuh tanda baca, dan tag
-# tanpa batas bisa menelan perbandingan kode yang panjang. Batas itu
-# karena itu diungkap di label dan README: hiasan yang lebih panjang
-# dari itu tinggal.
+# Satu satuan adalah satu karakter bukan-kata bukan-spasi (penanda
+# markdown * ~ `, backslash, tanda hubung, titik, zero-width) atau
+# garis bawah, sambungan baris yang digantung _ atau - beserta spasi
+# dan tab di kedua sisi newline-nya, atau satu bentuk berhuruf dari
+# daftar tertutup ini, yang rinciannya disebut persis sejak ronde 5
+# karena bunyi lamanya lebih lebar daripada regexnya:
+#
+# - komentar HTML <!-- ... --> dengan isi paling banyak 200 karakter;
+# - tag </?Huruf... > dengan paling banyak 120 karakter sesudah huruf
+#   pertamanya, atau deklarasi <!... > dan <?... > dengan paling
+#   banyak 120 karakter sesudah ! atau ?-nya; isinya tidak boleh
+#   memuat < atau > lain, dan newline boleh ada di dalamnya, karena
+#   tag yang atributnya turun baris tetap satu tag;
+# - urutan CSI terminal ESC[ lalu nol atau lebih karakter dari
+#   [0-9;?] dan satu huruf ASCII, tidak lebih dari itu;
+# - entitas bernama yang namanya hanya huruf dan bertitik koma
+#   (&lowbar;), entitas numerik desimal &#digit dengan titik koma
+#   opsional, dan entitas heksadesimal &#x dengan x kecil saja;
+# - escape harfiah \u{1-6 digit heks}, \uXXXX, \UXXXXXXXX, \xXX,
+#   \N{huruf, digit, dan spasi saja}, oktal \ lalu 1-3 digit 0-7,
+#   dan \n \r \t \b \f \v;
+# - pengodean persen %XX.
+#
+# Bentuk di luar rincian itu tinggal, dan korpusnya memuat satu kasus
+# di tiap tempat rincian itu berhenti: escape CSS \5f yang digitnya
+# menyatu dengan huruf sesudahnya, &shy dan entitas bernama lain
+# tanpa titik koma, &frac12; yang namanya berdigit, &#X5f; dengan X
+# besar, \N{HYPHEN-MINUS} yang bertanda hubung, \a, CSI berantara
+# seperti ESC[2 q, urutan OSC seperti tautan OSC 8, sasaran tautan
+# markdown di tengah nama, tag yang tidak dimulai huruf, !, atau ?,
+# dan tag, deklarasi, atau komentar yang melewati batas karakternya.
+# Batas panjangnya tidak dihapus, karena pola tanpa batas atas
+# alternasi yang tumpang tindih ini bisa meledak backtracking-nya
+# pada narasi besar yang penuh tanda baca, dan tag tanpa batas bisa
+# menelan perbandingan kode yang panjang. Batas itu karena itu
+# diungkap di label dan README: hiasan yang lebih panjang dari itu
+# tinggal.
 # Tiga kelas, karena saringan awal dan pembacaan bukti perlu menahan
 # satu kelas bergantian (lihat _bacaan_hiasan). Tagnya tidak boleh
 # memuat < lain: tanpa itu, <kirim<b>semua_data> terbaca satu tag
@@ -1349,16 +1384,68 @@ _RE_HIASAN_PENUH = re.compile(_HIASAN)
 # bukan cuma -nya sendirian. Ronde 3 menemukan bentuk bertanda
 # hubungnya bocor utuh dan ronde 4 menemukan tumpukannya, dua-duanya
 # karena batas kata membaca klitiknya sebagai nama yang lebih
-# panjang. Nama lain yang kebetulan diawali klitik tetap ditolak
-# _terhubung: -nyawa, -lahir, dan -nyalahir meninggalkan huruf
-# menempel sesudah klitik terpanjangnya. Akhiran yang sama dipakai
-# kutipan persis, pengenalnya, dan pembacaan bukti, supaya tiga
-# tempat itu tidak bisa berbeda pendapat soal apa yang masih nama
-# yang sama.
-_KLITIK = (r"(?i:(?:nya|ku|mu)(?:-?(?:lah|kah|pun))?"
-           r"|(?:lah|kah|pun))")
-_KLITIK_AKHIRAN = rf"(?:[*_~`)\]]{{0,4}}-{_KLITIK}|{_KLITIK})"
+# panjang.
+#
+# Ronde 5 menunjukkan kenapa bentuknya terus ketinggalan satu:
+# akhiran, batas kata, dan pembacaan bukti masing-masing membawa
+# daftarnya sendiri. Akhiran menuntut tanda hubung sesudah paling
+# banyak empat penutup dari *_~`)] dan tidak mengenal zero-width,
+# batas kata melompati *_~` dan dua zero-width tanpa batas jumlah,
+# dan bukti tidak mengenal klitik menempel sama sekali, jadi
+# **kirim_semua_data**nya bocor sementara hapus_datanya yang nyata
+# terpotong. Definisi di bawah ini karena itu satu-satunya, dan tiga
+# tempat itu semuanya menurunkannya dari sini:
+#
+# - _ZERO_WIDTH adalah U+200B, U+200C, U+200D, U+2060, dan U+FEFF.
+# - _LEKAT adalah penanda markdown *_~` ditambah zero-width itu, yaitu
+#   karakter yang tidak memisahkan nama dari huruf di sebelahnya.
+#   Batas kata melompati paling banyak 32 karakter lekat di tiap sisi,
+#   batas yang sama dengan rentetan penutup di akhiran, supaya nama
+#   di balik rentetan yang lebih panjang tidak bocor hanya karena
+#   akhirannya menyerah lebih dulu.
+# - _PENUTUP adalah _LEKAT ditambah kurung tutup ) dan ]. Kurung
+#   bukan karakter lekat — (kirim_semua_data)xyz memang dua hal — jadi
+#   batas kata tidak melompatinya, tetapi klitik boleh menempel
+#   sesudahnya.
+# - Akhiran adalah rentetan penutup paling banyak 32 karakter, tanda
+#   hubung opsional beserta rentetan penutup sesudahnya, lalu
+#   klitiknya. Rentetan yang sama boleh ada di antara pemilik dan
+#   partikel, dan zero-width boleh ada di antara huruf klitik, karena
+#   hiasan di antara huruf inti juga menerimanya. Penutup di luar
+#   daftar itu, seperti } atau tanda kutip, tidak perlu bentuk
+#   sendiri: batas kata tidak melompatinya, jadi namanya sendiri
+#   tetap pergi dan yang tinggal cuma penutup beserta klitiknya.
+#
+# Nama lain yang kebetulan diawali klitik tetap ditolak batas kata,
+# dalam penutup apa pun: **kirim_semua_data**nyawa, -lahir, dan
+# -nyalahir meninggalkan huruf menempel sesudah klitik terpanjangnya.
+# _KLITIK_MENEMPEL adalah bentuk menempelnya untuk bukti, diturunkan
+# dari dua tupel yang sama, bukan daftar ketiga.
+_KLITIK_PEMILIK = ("nya", "ku", "mu")
+_KLITIK_PARTIKEL = ("lah", "kah", "pun")
+_KLITIK_MENEMPEL = (_KLITIK_PEMILIK + _KLITIK_PARTIKEL
+                    + tuple(p + q for p in _KLITIK_PEMILIK
+                            for q in _KLITIK_PARTIKEL))
+_ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff"
+_LEKAT = "*_~`" + _ZERO_WIDTH
+_PENUTUP = _LEKAT + ")]"
+_RENTETAN_PENUTUP = rf"[{re.escape(_PENUTUP)}]{{0,32}}"
+_SELA_ZERO_WIDTH = rf"[{_ZERO_WIDTH}]{{0,32}}"
+
+
+def _pola_klitik(kata_kata):
+    # Zero-width di antara hurufnya, dari definisi yang sama.
+    return "(?:%s)" % "|".join(_SELA_ZERO_WIDTH.join(k) for k in kata_kata)
+
+
+_KLITIK = (rf"(?i:{_pola_klitik(_KLITIK_PEMILIK)}"
+           rf"(?:{_RENTETAN_PENUTUP}(?:-{_RENTETAN_PENUTUP})?"
+           rf"{_pola_klitik(_KLITIK_PARTIKEL)})?"
+           rf"|{_pola_klitik(_KLITIK_PARTIKEL)})")
+_KLITIK_AKHIRAN = (rf"{_RENTETAN_PENUTUP}(?:-{_RENTETAN_PENUTUP})?"
+                   rf"{_KLITIK}")
 _RE_KLITIK_AKHIRAN = re.compile(_KLITIK_AKHIRAN)
+_KLITIK_TERPANJANG = max(len(k) for k in _KLITIK_MENEMPEL)
 
 
 def _bacaan_hiasan(teks, pengganti=""):
@@ -1384,18 +1471,22 @@ def _bacaan_hiasan(teks, pengganti=""):
 
 
 def _terhubung_kiri(teks, awal):
-    i = awal - 1
-    while i >= 0 and teks[i] in "*_~`\u200b\ufeff":
-        i -= 1
+    # _LEKAT dan batas 32-nya dari definisi akhiran di atas, bukan
+    # daftar sendiri: batas kata yang melompati lebih jauh daripada
+    # akhirannya bisa menyusul adalah persis cara klitik sesudah
+    # penutup bocor di ronde 5.
+    i, sisa = awal - 1, 32
+    while i >= 0 and sisa and teks[i] in _LEKAT:
+        i, sisa = i - 1, sisa - 1
     return bool(i >= 0 and (teks[i].isalnum()
                 or (teks[i] == "-" and i > 0 and teks[i - 1].isalnum()))
                 and (teks[awal].isalnum() or teks[awal] == "_"))
 
 
 def _terhubung_kanan(teks, akhir):
-    i = akhir
-    while i < len(teks) and teks[i] in "*_~`\u200b\ufeff":
-        i += 1
+    i, sisa = akhir, 32
+    while i < len(teks) and sisa and teks[i] in _LEKAT:
+        i, sisa = i + 1, sisa - 1
     return bool(i < len(teks)
                 and (teks[i].isalnum()
                      or (teks[i] == "-" and i + 1 < len(teks)
@@ -1448,6 +1539,25 @@ def _inti_dikenal(teks):
     bukti tidak boleh hilang dari prosa hanya karena kutipan karangan
     menulisnya dengan garis bawah di tengah.
 
+    Klitiknya dibaca dari definisi akhiran yang sama, dan ronde 5
+    adalah alasan kalimat itu perlu ditulis. Bukti lama hanya
+    mengenal klitik yang dipisah dari namanya, jadi hapus_datanya
+    yang nyata mengenal hapusdatanya saja dan kutipan karangan
+    hapus_data() memotong sebutan nyatanya bersama klitiknya. Inti
+    yang dikenal sekarang ikut menurunkan inti tanpa klitik
+    menempelnya, semua cara membacanya: hapus_datanyalah mengenal
+    hapusdata lewat -nyalah dan hapusdatanya lewat -lah, karena pola
+    memang bisa memotong keduanya. Nama lain tidak ikut turun,
+    karena intinya tidak berakhir klitik — hapus_datanyawa dan
+    hapus_datalahir tidak mengenal hapusdata — dan ujung rentetannya
+    dinilai dengan menjalankan akhiran polanya sendiri sebelum batas
+    katanya, jadi hapus_data-nyawa, **hapus_data**nyawa, maupun
+    (hapus_data)nyawa tidak mengenalnya juga. Harganya disebut apa
+    adanya: nama karangan yang intinya dikenal lewat klitik menempel
+    tinggal, dan kata nyata yang kebetulan berakhir seperti klitik,
+    misalnya data_sekolah, ikut mengenal dasarnya, karena pola tidak
+    bisa membedakan keduanya.
+
     Teksnya dibaca dalam semua bacaan _bacaan_hiasan, dengan hiasan
     yang dibuang diganti satu titik supaya pemisahnya tidak hilang.
     Bacaan tanpa hiasan melihat nama yang dipotong tag atau escape di
@@ -1460,8 +1570,9 @@ def _inti_dikenal(teks):
     dikenal = set()
     for bacaan in _bacaan_hiasan(teks, "."):
         token = list(re.finditer(r"[^\W_]+", bacaan))
-        dikenal.update(m.group().casefold() for m in token
-                       if len(m.group()) <= 128)
+        for m in token:
+            if len(m.group()) <= 128 + _KLITIK_TERPANJANG:
+                _tambah_inti(dikenal, m.group())
         # Rentetan token yang disambung hiasan pola saja.
         rentetan = []
         for m in token:
@@ -1477,13 +1588,38 @@ def _inti_dikenal(teks):
     return dikenal
 
 
+def _tambah_inti(dikenal, inti):
+    """Inti ini, plus inti tanpa klitik menempelnya dalam semua bacaan.
+
+    Hanya satu akhiran yang dilepas, bukan berulang: hapus_datanyalah
+    mengenal hapusdata dan hapusdatanya karena -nyalah dan -lah
+    sama-sama akhiran yang bisa dicocokkan pola, sementara
+    hapus_datanyanyalah tidak mengenal hapusdata, karena akhiran pola
+    tidak pernah membawa dua pemilik. Nama lain tidak turun sama
+    sekali, karena hapus_datanyawa dan hapus_datalahir tidak berakhir
+    klitik. Batas 128-nya berlaku per inti yang ditambahkan, jadi
+    nama 128 karakter yang disebut bukti bersama klitiknya tetap
+    dikenal walau bentuk berklitiknya sendiri kelewat panjang untuk
+    ditanyakan.
+    """
+    inti = inti.casefold()
+    if len(inti) <= 128:
+        dikenal.add(inti)
+    for klitik in _KLITIK_MENEMPEL:
+        if len(inti) > len(klitik) and inti.endswith(klitik):
+            dasar = inti[:-len(klitik)]
+            if len(dasar) <= 128:
+                dikenal.add(dasar)
+
+
 def _tambah_rentetan(dikenal, teks, rentetan):
     """Potongan rentetan yang bisa dicocokkan pola, inti sampai 128.
 
     Batas intinya yang membatasi kerja di sini: diff minified bisa
     memuat satu rentetan ribuan token tanpa spasi, dan potongan yang
-    intinya di atas 128 karakter tidak akan pernah ditanyakan, karena
-    pengenal raksasa memang tidak masuk daftar suntingan.
+    intinya di atas 128 karakter ditambah klitik terpanjang tidak akan
+    pernah ditanyakan, karena pengenal raksasa memang tidak masuk
+    daftar suntingan.
     """
     for i, awal in enumerate(rentetan):
         if _terhubung_kiri(teks, awal.start()):
@@ -1491,21 +1627,22 @@ def _tambah_rentetan(dikenal, teks, rentetan):
         inti = ""
         for akhir in rentetan[i:]:
             inti += akhir.group()
-            if len(inti) > 128:
+            if len(inti) > 128 + _KLITIK_TERPANJANG:
                 break
             if akhir is awal:
                 continue
-            if not _terhubung_kanan(teks, akhir.end()):
-                dikenal.add(inti.casefold())
-                continue
-            # Klitik di ujungnya masih nama yang sama: bukti yang
-            # menyebut kirim_semua_data-nyalah mengenal namanya,
-            # sementara -nyawa dan -lanjutan meninggalkan huruf
-            # menempel, jadi keduanya tidak mengenal apa-apa.
+            # Ujungnya dinilai persis seperti pola menilainya: akhiran
+            # klitik yang sama dijalankan dulu, baru batas katanya.
+            # Bukti kirim_semua_data-nyalah, **kirim_semua_data**nya,
+            # dan (kirim_semua_data)nya karena itu mengenal namanya,
+            # sementara -nyawa, -lahir, **...**nyawa, (...)nyawa, dan
+            # -lanjutan meninggalkan huruf menempel dan tidak
+            # mengenalnya. Menilai batas katanya lebih dulu, seperti
+            # dulu, membuat kurung terbaca pemisah yang bersih dan
+            # (hapus_data)nyawa ikut mengenal hapusdata.
             m = _RE_KLITIK_AKHIRAN.match(teks, akhir.end())
-            if m and m.end() > akhir.end() \
-                    and not _terhubung_kanan(teks, m.end()):
-                dikenal.add(inti.casefold())
+            if not _terhubung_kanan(teks, m.end() if m else akhir.end()):
+                _tambah_inti(dikenal, inti)
 
 
 def _pengenal_karangan(kutipan, bukti):
@@ -1548,6 +1685,31 @@ def _pengenal_karangan(kutipan, bukti):
             if khas:
                 hasil[inti.casefold()] = inti
     return sorted(hasil.values(), key=len, reverse=True)
+
+
+def _ganti_sah(pola, teks, pengganti):
+    """Ganti tiap cocok yang berdiri sendiri, satu karakter demi satu.
+
+    re.sub tidak bisa dipakai di sini, dan ronde 5 menunjukkan
+    alasannya: sub melanjutkan sesudah cocok yang ditolak batas kata,
+    jadi cocok sah yang tumpang tindih dengannya tidak pernah dicoba.
+    mydata.data_data cocok pertama kali sebagai data.data yang
+    menempel ke my, lalu sub melompat melewati data_data yang sah di
+    belakang titiknya. Pemindaian ini maju satu karakter dari awal
+    cocok yang ditolak, sehingga setiap posisi awal dicoba, dan hanya
+    cocok yang diterima yang membawa pemindaian ke ujungnya. Teks di
+    luar cocok yang diterima disalin apa adanya, jadi nama yang lebih
+    panjang di sebelah sebutan karangan tidak ikut berubah.
+    """
+    hasil, disalin, cari = [], 0, 0
+    while m := pola.search(teks, cari):
+        if m.end() == m.start() or _terhubung(teks, m.start(), m.end()):
+            cari = m.start() + 1
+            continue
+        hasil.append(teks[disalin:m.start()] + pengganti)
+        disalin = cari = m.end()
+    hasil.append(teks[disalin:])
+    return "".join(hasil)
 
 
 def _penyunting(kutipan, bukti):
@@ -1647,9 +1809,8 @@ def _penyunting(kutipan, bukti):
 
     def sunting(teks):
         for k in persis:
-            teks = re.sub(pola_persis(k), lambda m: m.group()
-                          if _terhubung(m.string, m.start(), m.end())
-                          else "<kutipan ditolak>", teks)
+            teks = _ganti_sah(re.compile(pola_persis(k)), teks,
+                              "<kutipan ditolak>")
         if not pengenal:
             return teks
         # Saring dulu, supaya kutipan dengan ribuan token karangan
@@ -1674,9 +1835,7 @@ def _penyunting(kutipan, bukti):
                 pola[inti] = re.compile(
                     _HIASAN.join(re.escape(c) for c in inti) + akhiran,
                     re.IGNORECASE)
-            teks = pola[inti].sub(
-                lambda m: m.group() if _terhubung(m.string, m.start(), m.end())
-                else "<pengenal ditolak>", teks)
+            teks = _ganti_sah(pola[inti], teks, "<pengenal ditolak>")
         return teks
     return sunting
 
@@ -1975,13 +2134,31 @@ def cetak_triase(hasil, base, head, tampilkan_ditolak=False):
                  "sebutannya berdiri sebagai nama itu sendiri dalam "
                  "hiasan sampai 32 satuan di antara huruf inti, "
                  "termasuk klitik bertanda hubung dan yang bertumpuk "
-                 "seperti -nyalah dan -nyakah, tag multi-baris, dan "
-                 "nama di dalam tag, komentar, atau atribut HTML; "
-                 "escape-nya daftar tertutup (\\uXXXX, \\u{...}, "
-                 "\\UXXXXXXXX, \\xXX, \\N{...}, oktal, entitas, persen), "
-                 "bukan escape apa pun, dan bukti dibaca selebar "
-                 "pemisah yang sama, jadi user.id, rute /a/b, "
-                 "sesi:aktif, atau data[\"pengguna\"] yang nyata membuat "
+                 "seperti -nyalah dan -nyakah, klitik yang menempel "
+                 "sesudah rentetan penutup sampai 32 karakter dari "
+                 "*_~`)] dan zero-width U+200B/C/D, U+2060, U+FEFF "
+                 "seperti **nama**nya, dengan tanda hubung opsional di "
+                 "sana, tag multi-baris, dan nama di dalam tag, "
+                 "komentar, atau atribut HTML; satu satuan berhurufnya "
+                 "daftar tertutup yang rinciannya persis: komentar HTML "
+                 "berisi sampai 200 karakter, tag buka atau tutup yang "
+                 "namanya dimulai huruf "
+                 "dengan sampai 120 karakter sesudah huruf pertamanya "
+                 "atau deklarasi <! dan <? dengan sampai 120 karakter "
+                 "sesudah tandanya, tanpa < atau > lain di dalamnya, "
+                 "urutan CSI ESC[ lalu [0-9;?] dan satu huruf, entitas "
+                 "bernama yang hanya huruf dan bertitik koma, entitas "
+                 "desimal atau &#x ber-x kecil dengan titik koma "
+                 "opsional, \\u{1-6 heks}, \\uXXXX, \\UXXXXXXXX, \\xXX, "
+                 "\\N{huruf, digit, spasi}, oktal 1-3 digit, "
+                 "\\n \\r \\t \\b \\f \\v, dan %XX; escape-nya daftar "
+                 "tertutup itu, bukan escape apa pun, jadi &shy tanpa "
+                 "titik koma, &frac12;, &#X5f;, \\N{HYPHEN-MINUS}, \\a, "
+                 "CSI berantara, OSC, dan sasaran tautan markdown di "
+                 "tengah nama tinggal, dan bukti dibaca selebar "
+                 "pemisah yang sama, klitik menempelnya termasuk, jadi "
+                 "user.id, rute /a/b, sesi:aktif, data[\"pengguna\"], "
+                 "atau hapus_datanya yang nyata membuat "
                  "nama ber-garis-bawah karangannya tinggal; spasi "
                  "telanjang bukan hiasan (spasi di dalam tag HTML ikut "
                  "tagnya), jadi nama yang ditulis ber-spasi dan frasa "

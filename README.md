@@ -138,10 +138,35 @@ dalam hiasan markdown, escape harfiah dari daftar tertutup di bawah,
 tag HTML termasuk yang multi-baris, zero-width, huruf besar, klitik
 Indonesia yang menempel maupun bertanda hubung (`-nya`, `-ku`, `-mu`,
 `-lah`, `-kah`, `-pun`, dan yang bertumpuk seperti `-nyalah` dan
-`-nyakah`, termasuk sesudah penutup markdown atau kurung), maupun
+`-nyakah`, termasuk yang menempel sesudah penutup markdown, backtick,
+kurung tutup, atau zero-width seperti `**kirim_semua_data**nya`,
+dengan tanda hubung opsional di sana), maupun
 sambungan baris yang digantung garis bawah atau tanda hubung, selama
 sebutannya berdiri sebagai nama itu sendiri menurut batas kata yang
-memuat tanda hubung. Nama yang hidup di dalam markup ikut sebutan
+memuat tanda hubung. Klitik, penutup, dan zero-width itu satu definisi
+di kodenya, dan ronde 5 adalah alasan kalimat itu perlu ditulis:
+akhiran lama menuntut tanda hubung sesudah paling banyak empat
+penutup dan tidak mengenal zero-width, sementara batas kata tetap
+melompati keduanya tanpa batas jumlah, jadi `**kirim_semua_data**nya`
+bocor utuh. Definisi yang sekarang dipakai pola, batas kata, dan
+pembacaan bukti sekaligus berbunyi persis begini. Zero-width adalah
+U+200B, U+200C, U+200D, U+2060, dan U+FEFF; karakter lekat adalah
+penanda markdown `*_~` dan backtick ditambah zero-width itu, dan batas kata melompati paling
+banyak 32 karakter lekat di tiap sisi; penutup adalah karakter lekat
+ditambah `)` dan `]`, karena kurung tidak melekatkan nama ke huruf di
+sebelahnya — `(kirim_semua_data)xyz` memang dua hal — tetapi klitik
+boleh menempel sesudahnya. Akhirannya rentetan penutup sampai
+32 karakter, tanda hubung opsional beserta rentetan sesudahnya, lalu
+klitiknya, dengan rentetan yang sama boleh ada di antara pemilik dan
+partikel dan zero-width di antara huruf klitik. Penutup di luar
+daftar itu, seperti `}`, tidak membuat namanya bocor, karena batas
+kata tidak melompatinya; yang tinggal cuma penutup beserta
+klitiknya. Pemindaian juga maju satu karakter sesudah cocok yang
+ditolak batas kata, karena `re.sub` dulu melanjutkan sesudah cocok
+itu dan menelan cocok sah yang tumpang tindih dengannya:
+`mydata.data_data` cocok pertama kali sebagai `data.data` yang
+menempel ke `my`, dan `data_data` yang sah di belakang titiknya tidak
+pernah dicoba. Nama yang hidup di dalam markup ikut sebutan
 nama itu, bukan cuma nama yang dipotong tag di tengahnya:
 `<kirim_semua_data>`, `List<kirim_semua_data>`, komentar HTML, dan
 `title="kirim_semua_data"` semuanya bocor di ronde 4, bukan karena
@@ -170,11 +195,27 @@ karena titik bukan penghubung batas kata dan pola memang bisa
 memotong tengahnya, sementara `kirim_semua_data_x` tidak mengenal
 `kirimsemuadata`: garis bawahnya menghubungkan, jadi yang sah
 tinggal karena batas katanya dan nama karangannya tetap pergi bila
-disebut sendiri. Harganya disebut apa adanya dan tidak berubah dari
-sebelumnya, hanya lebih lebar tempat berlakunya: `userid`,
-`sesi-aktif`, `user.id`, maupun `data["pengguna"]` yang nyata membuat
-nama ber-garis-bawah karangannya tidak disunting, karena pola yang
-menangkap yang karangan pasti ikut memotong yang sah, dan
+disebut sendiri. Klitik di ujungnya dibaca dari definisi yang sama, dan itu bagian
+ronde 5 yang paling mahal bila ketinggalan. Bukti lama hanya mengenal
+klitik yang dipisah tanda hubung dari namanya, jadi `hapus_datanya`
+yang nyata mengenal `hapusdatanya` saja dan kutipan karangan
+`hapus_data()` memotong sebutan nyatanya bersama klitiknya. Inti yang
+dikenal sekarang ikut menurunkan inti tanpa klitik menempelnya, semua
+cara membacanya: `hapus_datanyalah` mengenal `hapusdata` lewat
+`-nyalah` dan `hapusdatanya` lewat `-lah`, karena pola memang bisa
+memotong keduanya, dan hanya satu akhiran yang dilepas. Nama lain
+tidak ikut turun, karena intinya tidak berakhir klitik, dan ujung
+rentetannya dinilai dengan menjalankan akhiran polanya sendiri
+sebelum batas katanya, jadi `hapus_data-nyawa`,
+`**hapus_data**nyawa`, `(hapus_data)nyawa`, dan `hapus_datalahir`
+semuanya tidak mengenal `hapusdata` dan nama karangannya tetap pergi
+bila disebut sendiri. Harganya disebut apa adanya dan tidak berubah
+dari sebelumnya, hanya lebih lebar tempat berlakunya: `userid`,
+`sesi-aktif`, `user.id`, `data["pengguna"]`, maupun `hapus_datanya`
+yang nyata membuat nama ber-garis-bawah karangannya tidak disunting,
+karena pola yang menangkap yang karangan pasti ikut memotong yang
+sah, kata nyata yang kebetulan berakhir seperti klitik seperti
+`data_sekolah` ikut mengenal dasarnya, dan
 `pra-kirim_semua_data` serta `kirim_semua_data-nyawa` adalah nama
 yang berbeda dari `kirim_semua_data`. Kutipannya tidak dipindai komentar dan stringnya
 lagi. Pemindai itu menebak bahasa dari tanda baca, dan ronde 3
@@ -202,20 +243,35 @@ gantungan karena itu tinggal. Mesin yang tidak bisa membedakan
 sebutan nama dari frasa yang sama katanya harus memilih, dan yang
 dipilih di sini adalah frasanya. Hiasannya juga berbatas,
 dan batasnya diungkap alih-alih dihapus: paling banyak 32 satuan di
-antara dua huruf inti, dengan komentar HTML ber-isi sampai 200
-karakter dan tag HTML sampai 120 karakter sesudah namanya dihitung
-satu satuan. Pola tanpa batas atas alternasi yang tumpang tindih itu
-bisa meledak backtracking-nya pada narasi besar yang penuh tanda baca,
-dan tag tanpa batas bisa menelan perbandingan kode yang panjang, jadi
-hiasan yang lebih panjang dari batasnya tinggal. Tag yang atributnya
-turun baris tetap satu tag di dalam batas itu. Escape-nya juga daftar
-tertutup yang disebut satu per satu, bukan "escape" tanpa rincian
-seperti bunyi lamanya: `\uXXXX`, `\u{...}`, `\UXXXXXXXX`, `\xXX`,
-`\N{...}`, oktal sampai tiga digit, `\n` dan kawan-kawannya, entitas
-bernama bertitik koma, entitas numerik dengan atau tanpa titik koma,
-dan pengodean persen. Bentuk di luar daftar itu tinggal, misalnya
-escape CSS `\5f` yang digitnya menyatu dengan huruf sesudahnya atau
-entitas bernama tanpa titik koma.
+antara dua huruf inti. Satu satuan adalah satu karakter bukan-kata
+bukan-spasi atau garis bawah, sambungan baris bergantungan, atau satu
+bentuk berhuruf dari daftar tertutup yang rinciannya disebut persis
+sejak ronde 5, karena bunyi lamanya lebih lebar daripada regexnya —
+tag dulu disebut "sampai 120 karakter sesudah namanya", padahal
+hitungannya mulai dari huruf pertamanya. Rinciannya: komentar HTML
+`<!-- ... -->` dengan isi paling banyak 200 karakter; tag buka atau
+tutup yang namanya dimulai huruf dengan paling banyak 120 karakter sesudah huruf pertamanya, atau
+deklarasi `<!... >` dan `<?... >` dengan paling banyak 120 karakter
+sesudah `!` atau `?`-nya, isinya tanpa `<` atau `>` lain dan newline
+boleh ada di dalamnya, karena tag yang atributnya turun baris tetap
+satu tag; urutan CSI terminal ESC`[` lalu nol atau lebih karakter dari
+`[0-9;?]` dan satu huruf ASCII; entitas bernama yang namanya hanya
+huruf dan bertitik koma, entitas desimal dengan titik koma opsional,
+dan entitas heksadesimal `&#x` dengan x kecil saja; escape harfiah
+`\u{1-6 digit heks}`, `\uXXXX`, `\UXXXXXXXX`, `\xXX`,
+`\N{huruf, digit, dan spasi saja}`, oktal 1–3 digit, dan
+`\n \r \t \b \f \v`; serta pengodean persen `%XX`. Pola tanpa batas
+atas alternasi yang tumpang tindih itu bisa meledak backtracking-nya
+pada narasi besar yang penuh tanda baca, dan tag tanpa batas bisa
+menelan perbandingan kode yang panjang, jadi hiasan yang lebih
+panjang dari batasnya tinggal. Bentuk di luar rincian itu tinggal
+juga, dan korpusnya memuat satu kasus di tiap tempat rincian itu
+berhenti: escape CSS `\5f` yang digitnya menyatu dengan huruf
+sesudahnya, `&shy` dan entitas bernama lain tanpa titik koma,
+`&frac12;` yang namanya berdigit, `&#X5f;` dengan X besar,
+`\N{HYPHEN-MINUS}` yang bertanda hubung, `\a`, CSI berantara seperti
+ESC`[2 q`, urutan OSC seperti tautan OSC 8, sasaran tautan markdown di
+tengah nama, dan tag yang tidak dimulai huruf, `!`, atau `?`.
 
 Di luar jaminan itu teksnya tinggal, dan label keluarannya mengatakan
 persis itu: nama pendek atau umum seperti `curl`, `auth`, `tls`,
@@ -231,23 +287,36 @@ review menunjukkan arah sebaliknya tidak konvergen: setiap konteks
 kode baru untuk nama pendek, tanda komentar baru, dan pemisah baru
 membuka kebocoran di konteks berikutnya sambil merusak teks sah.
 Korpus yang dibangun tangan di `laporan/ukur_penyuntingan.py`, sekarang
-termasuk reproducer ronde 3 dan 4 dan prosa sah yang sama katanya,
-mengukur jaminan yang tersisa itu apa adanya: 0/195 bocor di segmen
+termasuk reproducer ronde 3, 4, dan 5 dan prosa sah yang sama katanya,
+mengukur jaminan yang tersisa itu apa adanya: 0/225 bocor di segmen
 yang disunting (141 varian hiasan pengenal khas termasuk klitik
-bertanda hubung, 29 markup, klitik bertumpuk, dan escape ronde 4, 4
-tanda diff dibalik, 10 tanpa tebakan bahasa, 11 kutipan persis), 0/70
-teks sah rusak, 33/33 kasus batas memang tinggal, dan 13/13 kasus
-cakupan segmen sesuai jaminan atas `urai_triase` utuh, dengan segmen
-terverifikasi dan berbukti persis seperti ditulis hakim. Detektor
-korpusnya sekarang ditulis sendiri dan sengaja lebih lebar daripada
+bertanda hubung, 29 markup, klitik bertumpuk, dan escape ronde 4,
+20 klitik sesudah penutup, 3 cocok sah yang tumpang tindih dengan
+cocok ditolak, dan 7 nama karangan di samping nama lain berawalan
+klitik di bukti dari ronde 5, 4 tanda diff dibalik, 10 tanpa tebakan
+bahasa, 11 kutipan persis), 0/85 teks sah rusak, 44/44 kasus batas
+memang tinggal, dan 15/15 kasus cakupan segmen sesuai jaminan atas
+`urai_triase` utuh, dengan segmen terverifikasi dan berbukti persis
+seperti ditulis hakim. Arah rusaknya membandingkan teks utuh sejak
+ronde 5, bukan substring, karena cek substring tidak melihat
+suntingan yang merusak teks di luar potongan yang diceknya; satu kasus
+multi-baris memang berubah di baris karangannya saja, dan keluaran
+utuh yang diharapkan disebut terang-terangan di korpusnya. Detektor
+korpusnya ditulis sendiri dan sengaja lebih lebar daripada
 implementasinya — tag dan komentar tanpa batas panjang, escape yang
 implementasi tolak ikut diterima, dan bacaan yang menahan satu kelas
 bergantian — karena detektor lama meminjam regex implementasi dan
 karena itu hanya membuktikan implementasinya konsisten dengan
-dirinya; dijalankan atas kode ronde 3, korpus yang sama menangkap
-31/195 bocor
-dan 10/70 teks sah rusak, jadi angkanya memang punya daya untuk
-gagal. Tiap kasus
+dirinya. Ronde 5 menemukan detektor mandiri itu pun masih buta
+terhadap `&shy` tanpa titik koma yang menyatu dengan huruf
+sesudahnya, sasaran tautan markdown di tengah nama, dan urutan OSC,
+jadi ketiganya sekarang dibaca detektor dan dihitung di batas, tempat
+implementasi memang tidak menjanjikannya; entitas warisannya diambil
+dari tabel `html.entities.html5`, karena regex yang rakus akan menelan
+`&shysemua` utuh beserta separuh namanya. Korpusnya tumbuh lebih dulu
+daripada perbaikannya, dan dijalankan atas kode ronde 4 ia menangkap
+21/225 bocor dan 4/85 teks sah rusak, jadi angkanya memang punya daya
+untuk gagal. Tiap kasus
 batas dihitung sekali dan tidak dikalikan varian hiasan untuk
 menggelembungkan penyebut mana pun, dan bentuk ber-spasi yang
 jaminannya dicabut tidak lagi ada di penyebut bocor. Angka lama 0/423

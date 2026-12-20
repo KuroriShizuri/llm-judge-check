@@ -31,13 +31,23 @@ suntingannya saja:
   lebar daripada implementasinya; ronde 4 menemukan detektor lama
   meminjam regex implementasi, jadi ia berbagi kebutaan yang sama
   persis dan angka bocornya tidak bisa melihat kelas yang bocor.
-- **Rusak**: teks yang sah dan tidak boleh disentuh di segmen yang
-  disunting — prosa sah yang sama katanya dengan nama karangan
-  ("jangan merge", "total / count", "data, pengguna", prosa
-  terlipat baris), nama yang lebih panjang termasuk yang diawali
-  klitik, kata yang memang ada di bukti, baris nyata di dalam
-  kutipan multi-baris karangan, prosa biasa, dan kata kunci — yang
-  berubah sesudah disunting.
+  Ronde 5 menemukan detektor mandiri itu pun masih buta terhadap
+  entitas HTML warisan tanpa titik koma (&shy yang menyatu dengan
+  huruf sesudahnya), tautan markdown yang sasarannya memotong tengah
+  nama, dan urutan OSC terminal, jadi ketiganya sekarang dibaca
+  detektor dan dihitung di batas, tempat implementasi memang tidak
+  menjanjikannya.
+- **Rusak**: teks yang sah di segmen yang disunting — prosa sah yang
+  sama katanya dengan nama karangan ("jangan merge", "total / count",
+  "data, pengguna", prosa terlipat baris), nama yang lebih panjang
+  termasuk yang diawali klitik, kata yang memang ada di bukti, baris
+  nyata di dalam kutipan multi-baris karangan, prosa biasa, dan kata
+  kunci. Tiap kasus membawa keluaran utuh yang diharapkan dan
+  perbandingannya teks utuh, bukan substring: ronde 5 menemukan cek
+  substring lama tidak melihat suntingan yang merusak teks di luar
+  potongan yang diceknya, dan satu kasus multi-baris memang berubah
+  secara sah di baris karangannya, jadi harapan utuhnya disebut
+  terang-terangan alih-alih disembunyikan di balik substring.
 - **Batas yang diakui**: yang memang tinggal karena jaminannya tidak
   mencakupnya — nama pendek atau umum di konteks apa pun (termasuk
   argumen fungsi dan string, reproducer EGM ronde 2), nama yang
@@ -60,6 +70,7 @@ lapangan, dan README tidak boleh mengklaim lebih dari itu.
 """
 
 import argparse
+import html.entities
 import importlib.util
 import re
 import sys
@@ -113,15 +124,40 @@ def bukti_isi(*baris):
 # gagasannya dengan implementasi — komentar, tag, dan sisanya —
 # karena detektor juga harus bisa menahan satu kelas bergantian,
 # tetapi setiap regexnya ditulis dari nol di sini.
+#
+# Ronde 5 memperlebar kelas sisanya ke tiga tempat yang dulu buta.
+# Entitas HTML warisan yang sah tanpa titik koma diambil dari tabel
+# html.entities.html5 (kunci tanpa ";", terpanjang dulu), karena
+# regex &[A-Za-z]+;? yang rakus akan menelan &shysemua utuh beserta
+# separuh namanya, sementara pembaca HTML membaca &shy lalu semua;
+# entitas bertitik koma menerima digit juga (&frac12;). Sasaran
+# tautan markdown dibuang tanpa teks tautannya, karena
+# kirim_[semua](https://…) _data terbaca kirim_semua_data begitu
+# sasarannya pergi. Urutan terminal menerima OSC, DCS, APC, PM, dan
+# SOS sampai terminator BEL atau ST di samping CSI yang lebih lebar
+# daripada implementasi, karena tautan OSC 8 di tengah nama membawa
+# URL-nya sendiri di antara huruf inti. Implementasi tidak
+# menjanjikan satu pun dari ketiganya; detektor harus melihatnya
+# justru supaya kasus batasnya terhitung tinggal, bukan terbaca
+# bersih.
+_ENTITAS_WARISAN = "|".join(sorted(
+    (re.escape(k) for k in html.entities.html5 if not k.endswith(";")),
+    key=len, reverse=True))
 _KELAS_DETEKTOR = (
     re.compile(r"<!--.*?-->", re.S),
     re.compile(r"<[^<>]*>"),
-    re.compile(r"""(?x)
-        \x1b\[[0-9;?]*[A-Za-z]
-      | &(?:[A-Za-z]+;|\#[0-9]+;?|\#[xX][0-9A-Fa-f]+;?)
-      | \\(?:u\{[^}]*\}|N\{[^}]*\}|[A-Za-z][0-9A-Fa-f]*
+    re.compile(rf"""(?x)
+        \x1b[\]P_^X][\s\S]*?(?:\x07|\x1b\\)
+      | \x1b\[[0-?]*[ -/]*[@-~]
+      | \x1b[ -/]*[0-~]
+      | \]\([^)]*\)
+      | \]\[[^\]]*\]
+      | &(?:{_ENTITAS_WARISAN}
+            |[A-Za-z][A-Za-z0-9]*;
+            |\#[0-9]+;?|\#[xX][0-9A-Fa-f]+;?)
+      | \\(?:u\{{[^}}]*\}}|N\{{[^}}]*\}}|[A-Za-z][0-9A-Fa-f]*
               |[0-9A-Fa-f]+|.)
-      | %[0-9A-Fa-f]{2}
+      | %[0-9A-Fa-f]{{2}}
     """, re.S))
 
 
@@ -279,6 +315,64 @@ def korpus():
              "kirimsemuadata")):
         bocor.append(("tanda diff dibalik", [kutipan], teks, inti))
 
+    # --- bocor: EGM ronde 5, klitik menempel sesudah penutup. Akhiran
+    # lama menuntut tanda hubung begitu ada penutup markdown atau
+    # kurung, dan zero-width tidak ada di daftar penutupnya sama
+    # sekali, sementara batas kata tetap melompati keduanya dan
+    # membaca klitiknya sebagai nama yang lebih panjang. Tiap bentuk
+    # di bawah karena itu bocor utuh di ronde 4. Tanda hubung sekarang
+    # opsional sesudah penutup, dari satu definisi klitik, penutup,
+    # dan zero-width yang juga dipakai batas kata dan bukti.
+    for v in ("**kirim_semua_data**nya", "`kirim_semua_data`nya",
+              "kirim_semua_data\u200bnya", "kirim_semua_data\ufeffkah",
+              "~~kirim_semua_data~~lah", "_kirim_semua_data_nya",
+              "kirim_semua_data_nya", "kirim_semua_data__nyalah",
+              "**`kirim_semua_data`**nyalah",
+              "(**[`kirim_semua_data`]**)nya",
+              "**kirim_semua_data**\u200bnya",
+              "**kirim_semua_data**-nya", "`kirim_semua_data`ku",
+              "**kirim_semua_data**pun", "**KIRIM_SEMUA_DATA**NYA",
+              "kirim_semua_data**nya**lah",
+              "kirim_semua_data-\u200bnya",
+              "kirim_semua_data**ny\u200ba",
+              "kirim_semua_data-nya\u200b-lah"):
+        bocor.append(("klitik sesudah penutup ronde 5",
+                      ["+    kirim_semua_data()"],
+                      f"Catatan: {v} gawat.", "kirimsemuadata"))
+    # Kutipan persis memakai akhiran yang sama persis.
+    bocor.append(("klitik sesudah penutup ronde 5",
+                  ["+    return None"],
+                  "Catatan: **return None**nya gawat.", "returnnone"))
+    # Cocok yang ditolak batas kata dulu menelan cocok sah yang
+    # tumpang tindih dengannya, karena re.sub melanjutkan sesudah
+    # cocok yang ditolak itu: mydata.data_data cocok pertama kali
+    # sebagai data.data yang menempel ke my, dan data_data yang sah
+    # di belakang titiknya tidak pernah dicoba. Pemindaian sekarang
+    # maju satu karakter sesudah penolakan, untuk pengenal maupun
+    # kutipan persis.
+    for kutipan, teks, inti in (
+            ("+    data_data()", "Catatan: mydata.data_data gawat.",
+             "datadata"),
+            ("+    data_data()", "Catatan: mydata.data_data**nya gawat.",
+             "datadata"),
+            ("+ data.data", "Catatan: mydata.data.data gawat.",
+             "datadata")):
+        bocor.append(("tumpang tindih ronde 5", [kutipan], teks, inti))
+    # Lawan arah bukti klitik di bawah: bukti yang hanya memuat nama
+    # lain yang diawali klitik tidak mengenal nama karangannya, jadi
+    # nama itu tetap pergi bila disebut sendiri. Tanpa lawan ini,
+    # penurunan inti tanpa klitik bisa menelan -nyawa dan -lahir dan
+    # angka rusaknya tetap terlihat bersih.
+    for isi in ("+    hapus_data-nyawa = 1", "+    hapus_datanyawa = 1",
+                "+    hapus_data-lahir = 1", "+    hapus_datalahir = 1",
+                "+    **hapus_data**nyawa disebut",
+                "+    (hapus_data)nyawa disebut",
+                "+    hapus_data-nyalahir = 1"):
+        bocor.append(("bukti klitik bukan nama lain ronde 5",
+                      ["+    hapus_data()"],
+                      "Catatan: hapus_data karangan gawat.", "hapusdata",
+                      bukti_isi(isi)))
+
     # --- rusak: nama yang lebih panjang adalah nama yang berbeda
     lebih_panjang = [
         ("+    return total / count_x",
@@ -294,8 +388,9 @@ def korpus():
     ]
     for kutipan, sah in lebih_panjang:
         for nama in sah:
+            teks = f"Yang sah {nama} tetap terbaca."
             rusak.append(("nama lebih panjang dan ber-tanda-hubung", [kutipan],
-                          f"Yang sah {nama} tetap terbaca.", nama))
+                          teks, teks))
 
     # --- rusak: EGM ronde 2. Bukti mengenal userid dan sesi-aktif,
     # jadi user_id dan sesi_aktif karangan tidak boleh memotongnya.
@@ -303,11 +398,10 @@ def korpus():
     # dibuang di ronde 3, jadi perlindungan teks sah yang memakai
     # kata yang sama sekarang diukur di bagian segmen, tempat
     # perlindungannya memang berada.
-    for kutipan, teks, wajib in (
-            ("+    x = user_id", "userid yang sah tetap terbaca.", "userid"),
-            ("+    x = sesi_aktif", "sesi-aktif yang sah tetap terbaca.",
-             "sesi-aktif")):
-        rusak.append(("inti dikenal bukti", [kutipan], teks, wajib))
+    for kutipan, teks in (
+            ("+    x = user_id", "userid yang sah tetap terbaca."),
+            ("+    x = sesi_aktif", "sesi-aktif yang sah tetap terbaca.")):
+        rusak.append(("inti dikenal bukti", [kutipan], teks, teks))
 
     # --- rusak: EGM ronde 3. Prosa sah yang sama katanya dengan nama
     # karangan, di segmen yang memang disunting. Spasi yang
@@ -330,19 +424,26 @@ def korpus():
     # --- rusak: kata dan baris yang memang ada di bukti
     for wajib in ("return", "total", "count", "print(count)", "bagi",
                   "return total / count"):
+        teks = f"Baris {wajib} itu nyata."
         rusak.append(("kata nyata di bukti",
                       ["+    return total / count_x\n+    kirim_semua_data()"],
-                      f"Baris {wajib} itu nyata.", wajib))
+                      teks, teks))
     nyata_multi = "+    return total / count\n+    kirim_semua_data()"
-    for teks in ("return total / count",
-                 "+    return total / count",
-                 nyata_multi,
-                 "Nyata return total / count, karangannya sebelahnya."):
+    # Keluaran utuh yang diharapkan, bukan substring (ronde 5). Kasus
+    # ketiga memang berubah, di baris karangannya saja; cek substring
+    # lama lolos juga bila suntingannya ikut merusak teks di luar
+    # "return total / count", dan harapan utuh ini tidak.
+    for teks, harapan in (
+            ("return total / count", "return total / count"),
+            ("+    return total / count", "+    return total / count"),
+            (nyata_multi, "+    return total / count\n<kutipan ditolak>"),
+            ("Nyata return total / count, karangannya sebelahnya.",
+             "Nyata return total / count, karangannya sebelahnya.")):
         rusak.append(("baris nyata multi-baris", [nyata_multi], teks,
-                      "return total / count"))
+                      harapan))
     rusak.append(("baris nyata multi-baris",
                   ["+    print(count)\n+    kirim_semua_data()"],
-                  "+    print(count)", "print(count)"))
+                  "+    print(count)", "+    print(count)"))
 
     # --- rusak: prosa biasa dan kata kunci di sekitar kutipan karangan
     prosa = [
@@ -358,8 +459,8 @@ def korpus():
                       ["+    # data pengguna\n+    kirim_semua_data()"],
                       teks, teks))
     for wajib in ("return", "if", "else", "import", "class", "def"):
-        rusak.append(("kata kunci", ["+    kirim_semua_data()"],
-                      f"Kata {wajib} tetap ada.", wajib))
+        teks = f"Kata {wajib} tetap ada."
+        rusak.append(("kata kunci", ["+    kirim_semua_data()"], teks, teks))
 
 
     # --- rusak: EGM ronde 4. Bukti dulu dinormalkan lebih sempit
@@ -407,6 +508,54 @@ def korpus():
         rusak.append(("pemisah bukti selebar pola",
                       ["-    return total / count",
                        "+ def bagi(total, count):"], teks, teks))
+
+    # --- rusak: EGM ronde 5, klitik menempel di bukti. Bukti lama
+    # hanya mengenal klitik yang dipisah tanda hubung dari namanya,
+    # jadi hapus_datanya yang nyata tidak mengenal hapusdata dan
+    # kutipan karangan hapus_data() memotong sebutan nyatanya utuh.
+    # Bukti sekarang menurunkan inti tanpa klitik menempelnya dari
+    # definisi yang sama, bertumpuk termasuk, dan bentuk penutupnya
+    # dibaca lewat akhiran yang sama dengan polanya. Nama lain yang
+    # diawali klitik ada di sini juga sebagai teks sah; lawan bocornya
+    # di atas membuktikan nama karangannya tetap pergi sendiri.
+    for isi, kutipan, teks in (
+            ("+    hapus_datanya hilang", "+    hapus_data()",
+             "hapus_datanya yang nyata tetap terbaca."),
+            ("+    hapus_datanyalah hilang", "+    hapus_data()",
+             "hapus_datanyalah yang nyata tetap terbaca."),
+            ("+    hapus_datakulah hilang", "+    hapus_data()",
+             "hapus_datakulah yang nyata tetap terbaca."),
+            ("+    **hapus_data**nya disebut", "+    hapus_data()",
+             "**hapus_data**nya yang nyata tetap terbaca."),
+            ("+    `hapus_data`nya disebut", "+    hapus_data()",
+             "`hapus_data`nya yang nyata tetap terbaca."),
+            ("+    hapus_data\u200bnya disebut", "+    hapus_data()",
+             "hapus_data\u200bnya yang nyata tetap terbaca."),
+            ("+    hapus_data_nya disebut", "+    hapus_data()",
+             "hapus_data_nya yang nyata tetap terbaca."),
+            # Token tunggal berklitik: kata yang ada di bukti tidak
+            # boleh hilang hanya karena kutipan menulis garis bawah
+            # di tengahnya.
+            ("+    penggunanya disebut", "+    peng_guna()",
+             "penggunanya yang nyata tetap terbaca."),
+            ("+    hapus_data-nyawa = 1", "+    hapus_data()",
+             "hapus_data-nyawa yang sah tetap terbaca."),
+            ("+    hapus_datanyawa = 1", "+    hapus_data()",
+             "hapus_datanyawa yang sah tetap terbaca."),
+            ("+    hapus_data-lahir = 1", "+    hapus_data()",
+             "hapus_data-lahir yang sah tetap terbaca."),
+            ("+    hapus_datalahir = 1", "+    hapus_data()",
+             "hapus_datalahir yang sah tetap terbaca.")):
+        rusak.append(("klitik bukti ronde 5", [kutipan], teks, teks,
+                      bukti_isi(isi)))
+    # Penutup tidak mengubah nama lain jadi klitik: batas kata yang
+    # sama menolaknya di polanya juga.
+    for teks in ("**kirim_semua_data**nyawa dan "
+                 "**kirim_semua_data**lahir sah",
+                 "`kirim_semua_data`nyalahir sah",
+                 "kirim_semua_data\u200blanjutan sah"):
+        rusak.append(("klitik bukti ronde 5", ["+    kirim_semua_data()"],
+                      teks, teks))
 
     # --- batas yang diakui, tiap kasus sekali, dilaporkan apa adanya.
     # Baris pertama adalah reproducer EGM ronde 2 persis: nama pendek
@@ -485,6 +634,35 @@ def korpus():
              'tinggal, karena data["pengguna"] sah.', "datapengguna",
              bukti_isi('+    x = data["pengguna"]'))):
         batas.append(("batas diakui", [kutipan], teks, inti, bukti))
+    # Ronde 5: rincian daftar tertutupnya dipersis, dan tiap tempat
+    # rincian itu berhenti dapat satu kasus yang detektornya bisa
+    # baca. Tiga pertama dulu buta di detektor juga — &shy tanpa
+    # titik koma yang menyatu dengan huruf sesudahnya, sasaran tautan
+    # markdown di tengah nama, dan tautan OSC 8 — jadi kasusnya tidak
+    # akan pernah terhitung tinggal seandainya ditambahkan sebelum
+    # detektornya diperlebar. Sisanya batas yang bunyi klaim lamanya
+    # lewatkan: entitas bernama berdigit, #X besar, nama Unicode
+    # bertanda hubung, CSI berantara, escape huruf tunggal di luar
+    # daftar, deklarasi di atas 120 karakter sesudah !, dan tag yang
+    # tidak dimulai huruf, !, atau ?. Harga klitik bukti ada di kasus
+    # terakhir: nama karangan yang intinya dikenal lewat klitik
+    # menempel tinggal, sama seperti harga pemisah selebar pola.
+    for teks in ("kirim&shysemua_data",
+                 "kirim_[semua](https://x.example/a)_data",
+                 "kirim_\x1b]8;;https://x.example\x07semua\x1b]8;;\x07_data",
+                 "kirim&frac12;semua_data",
+                 "kirim&#X5f;semua_data",
+                 r"kirim\N{HYPHEN-MINUS}semua_data",
+                 "kirim\x1b[2 qsemua_data",
+                 r"kirim\asemua_data",
+                 "kirim<!" + "x" * 121 + ">semua_data",
+                 "kirim<3>semua_data"):
+        batas.append(("batas diakui", ["+    kirim_semua_data()"],
+                      f"Catatan: {teks} gawat.", "kirimsemuadata"))
+    batas.append(("batas diakui", ["+    hapus_data()"],
+                  "Catatan: hapus_data karangan tinggal, karena "
+                  "hapus_datanya nyata.", "hapusdata",
+                  bukti_isi("+    hapus_datanya hilang")))
     return bocor, rusak, batas
 
 
@@ -562,6 +740,16 @@ def ukur_segmen(judge):
         ("disunting", "markup dan klitik bertumpuk di segmen ditolak",
          "kirim" not in per_id["T2"]["teks"]),
     ]
+    baris = "T1: rujukan **kirim_semua_data**nya belum terbukti."
+    r = triase(minor + karangan, baris + "\n"
+               "T2: **kirim_semua_data**nya dan mydata.data_data gawat.\n")
+    per_id = {x["id"]: x for x in r["segmen_narasi"]}
+    hasil += [
+        ("tidak disunting", "klitik sesudah penutup di segmen terverifikasi persis",
+         per_id["T1"]["teks"] == baris),
+        ("disunting", "klitik sesudah penutup di segmen ditolak",
+         "kirim" not in per_id["T2"]["teks"]),
+    ]
     r = triase(minor + karangan,
                "Pembuka kirim_semua_data-nya.\nT1: kecil.\n"
                "T2: kirim_semua_data-ku.\n", tampilkan_ditolak=True)
@@ -583,7 +771,9 @@ def main():
     gagal = []
     for arah, kasus, jelek in (
             ("bocor", bocor, terbaca),
-            ("rusak", rusak, lambda keluar, cek: cek not in keluar),
+            # Teks utuh, bukan substring (ronde 5): cek kasus rusak
+            # adalah keluaran utuh yang diharapkan.
+            ("rusak", rusak, lambda keluar, cek: keluar != cek),
             ("batas", batas, terbaca)):
         for kategori, kutipan, teks, cek, *sisa in kasus:
             keluar = judge._penyunting(kutipan, sisa[0] if sisa else BUKTI)(teks)
